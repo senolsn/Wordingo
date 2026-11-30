@@ -127,6 +127,7 @@ export interface DuelPlayer {
 
 // Gramer Pratiği (yapay zeka ile boşluk doldurma)
 export type GrammarAnswerMode = 'type' | 'choice';
+export type GrammarSentenceType = 'positive' | 'negative' | 'question' | 'negative_question';
 
 export interface GrammarQuestion {
   id: string;
@@ -137,4 +138,6 @@ export interface GrammarQuestion {
   options: string[];
   tr: string;
   explanation: string;
+  topic?: string;
+  sentenceType?: GrammarSentenceType;
 }

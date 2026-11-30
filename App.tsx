@@ -59,10 +59,13 @@ import { LanguageBadge } from './components/LanguageBadge';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { DailyGoalModal } from './components/DailyGoalModal';
 import { PwaInstallModal } from './components/PwaInstallModal';
+import ActivityCalendar from './components/ActivityCalendar';
+import { seedStreakHistoryIfNeeded, recordActivity, ActivityType } from './services/activityService';
 
 const App: React.FC = () => {
   const [session, setSession] = useState<any>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
+  const [isCalendarModalOpen, setIsCalendarModalOpen] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [isPwaModalOpen, setIsPwaModalOpen] = useState(false);
@@ -244,6 +247,12 @@ const App: React.FC = () => {
         if (data.theme_preference) {
           setTheme(data.theme_preference as 'dark' | 'light');
         }
+        seedStreakHistoryIfNeeded(
+          data.streak_days || 1,
+          data.study_time_minutes || 0,
+          data.daily_goal_words || 20,
+          userId
+        );
       } else {
         // Create initial profile if missing
         const { data: newProfile } = await supabase
@@ -251,14 +260,40 @@ const App: React.FC = () => {
           .insert({ id: userId, email: session?.user?.email })
           .select()
           .single();
-        if (newProfile) setUserProfile(newProfile as UserProfile);
+        if (newProfile) {
+          setUserProfile(newProfile as UserProfile);
+          seedStreakHistoryIfNeeded(1, 0, 20, userId);
+        }
       }
     } catch (e) {
       console.error('Error fetching user profile:', e);
     }
   };
 
-  const handleRecordStudyTime = async (minutes: number = 1) => {
+  const handleRecordStudyTime = async (
+    minutes: number = 1,
+    details?: {
+      type?: ActivityType;
+      title?: string;
+      wordsCount?: number;
+      groupCompleted?: boolean;
+    }
+  ) => {
+    // 1. Aktivite servisine ayrıntılı oturum kaydet
+    if (minutes > 0 || (details && (details.wordsCount || details.title))) {
+      recordActivity(
+        {
+          type: details?.type || 'quiz',
+          title: details?.title || 'Çalışma Oturumu',
+          wordsCount: details?.wordsCount ?? Math.max(5, minutes * 4),
+          minutes: Math.max(1, minutes),
+          groupCompleted: details?.groupCompleted,
+        },
+        session?.user?.id
+      );
+    }
+
+    // 2. Supabase ile seriyi ve süreyi güncelle
     if (!session?.user) return;
     try {
       const { data, error } = await supabase.rpc('record_study_activity', {
@@ -889,14 +924,16 @@ const App: React.FC = () => {
                   </button>
                 ) : (
                   <>
-                    {/* Streak Badge (Mobile'da projenin tamamında kaldırıldı, sadece masaüstünde görünür) */}
-                    <div
-                      className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-900/40 text-amber-600 dark:text-amber-400 text-xs font-bold"
-                      title={`${streakDays} Günlük Çalışma Serisi`}
+                    {/* Streak Badge (Desktop - Tıklandığında Aktivite Takvimi Modalını Açar) */}
+                    <button
+                      type="button"
+                      onClick={() => setIsCalendarModalOpen(true)}
+                      className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200/70 dark:border-amber-900/40 text-amber-600 dark:text-amber-400 text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                      title={`${streakDays} Günlük Çalışma Serisi - Takvimi Aç`}
                     >
                       <Flame size={14} className="fill-amber-400 text-amber-500" />
                       <span>{streakDays} Gün</span>
-                    </div>
+                    </button>
 
                     {/* Mastery Badge (Desktop) */}
                     <div
@@ -1039,26 +1076,50 @@ const App: React.FC = () => {
                 {/* 4 Minimal Metric Cards */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {/* Metric: Streak */}
-                  <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 transition-all">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      const el = document.getElementById('activity-calendar-section');
+                      if (el) el.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-800/60 rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer group"
+                    title="Aktivite Takvimini Görüntüle"
+                  >
                     <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-                      <span className="text-[11px] font-medium">Seri</span>
-                      <Flame size={15} className="text-amber-500 fill-amber-400/30" />
+                      <span className="text-[11px] font-medium group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">Seri</span>
+                      <Flame size={15} className="text-amber-500 fill-amber-400/30 group-hover:scale-110 transition-transform" />
                     </div>
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{streakDays}</span>
-                      <span className="text-xs text-slate-400 font-normal">gün</span>
+                    <div className="flex items-baseline justify-between">
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{streakDays}</span>
+                        <span className="text-xs text-slate-400 font-normal">gün</span>
+                      </div>
+                      <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 opacity-60 group-hover:opacity-100 hidden sm:inline">Takvim ↓</span>
                     </div>
                   </div>
 
                   {/* Metric: Study Time */}
-                  <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 transition-all">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      const el = document.getElementById('activity-calendar-section');
+                      if (el) el.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-800/60 rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer group"
+                    title="Aktivite Takvimini Görüntüle"
+                  >
                     <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-                      <span className="text-[11px] font-medium">Çalışma</span>
-                      <Clock size={15} className="text-blue-500" />
+                      <span className="text-[11px] font-medium group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">Çalışma</span>
+                      <Clock size={15} className="text-blue-500 group-hover:scale-110 transition-transform" />
                     </div>
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{studyMinutes > 0 ? studyMinutes : 1}</span>
-                      <span className="text-xs text-slate-400 font-normal">dk</span>
+                    <div className="flex items-baseline justify-between">
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{studyMinutes > 0 ? studyMinutes : 1}</span>
+                        <span className="text-xs text-slate-400 font-normal">dk</span>
+                      </div>
+                      <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 opacity-60 group-hover:opacity-100 hidden sm:inline">Takvim ↓</span>
                     </div>
                   </div>
 
@@ -1158,6 +1219,19 @@ const App: React.FC = () => {
                       </button>
                     )}
                   </div>
+                </div>
+
+                {/* 3. Aylık Aktivite & Çalışma Takvimi */}
+                <div id="activity-calendar-section" className="scroll-mt-4">
+                  <ActivityCalendar
+                    userId={session?.user?.id}
+                    streakDays={streakDays}
+                    totalMastery={totalMastery}
+                    onStartQuiz={() => {
+                      if (groups.length > 0) handleStartQuiz(groups[0]);
+                      else handleBottomBarAddDeck();
+                    }}
+                  />
                 </div>
 
                 {/* Recent / Quick Decks List */}
@@ -1591,6 +1665,7 @@ const App: React.FC = () => {
                 group={activeGroup}
                 onExit={() => setView(ViewState.DASHBOARD)}
                 onStartQuiz={() => handleStartQuiz(activeGroup)}
+                onRecordStudyTime={handleRecordStudyTime}
               />
             )}
 
@@ -1614,6 +1689,7 @@ const App: React.FC = () => {
                 storageKey="wordingo-learned-oxford3000"
                 words={OXFORD_WORDS}
                 onExit={() => setView(ViewState.DASHBOARD)}
+                onRecordStudyTime={handleRecordStudyTime}
               />
             )}
 
@@ -1625,6 +1701,7 @@ const App: React.FC = () => {
                 storageKey="wordingo-learned-yds"
                 words={YDS_WORDS}
                 onExit={() => setView(ViewState.DASHBOARD)}
+                onRecordStudyTime={handleRecordStudyTime}
               />
             )}
 
@@ -1636,6 +1713,7 @@ const App: React.FC = () => {
                 storageKey="wordingo-learned-business"
                 words={BUSINESS_WORDS}
                 onExit={() => setView(ViewState.DASHBOARD)}
+                onRecordStudyTime={handleRecordStudyTime}
               />
             )}
 
@@ -1647,6 +1725,7 @@ const App: React.FC = () => {
                 storageKey="wordingo-learned-travel"
                 words={TRAVEL_WORDS}
                 onExit={() => setView(ViewState.DASHBOARD)}
+                onRecordStudyTime={handleRecordStudyTime}
               />
             )}
 
@@ -1658,6 +1737,7 @@ const App: React.FC = () => {
                 storageKey="wordingo-learned-daily"
                 words={DAILY_WORDS}
                 onExit={() => setView(ViewState.DASHBOARD)}
+                onRecordStudyTime={handleRecordStudyTime}
               />
             )}
 
@@ -1669,6 +1749,7 @@ const App: React.FC = () => {
                 storageKey="wordingo-learned-tech"
                 words={TECH_WORDS}
                 onExit={() => setView(ViewState.DASHBOARD)}
+                onRecordStudyTime={handleRecordStudyTime}
               />
             )}
 
@@ -2290,6 +2371,25 @@ const App: React.FC = () => {
           });
         }}
       />
+
+      {/* Activity Calendar Modal (Üst Bar Seri Butonundan veya Her Yerden Açılabilir) */}
+      {isCalendarModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="max-w-4xl w-full max-h-[92vh] overflow-y-auto rounded-3xl shadow-2xl">
+            <ActivityCalendar
+              userId={session?.user?.id}
+              streakDays={streakDays}
+              totalMastery={totalMastery}
+              onClose={() => setIsCalendarModalOpen(false)}
+              onStartQuiz={() => {
+                setIsCalendarModalOpen(false);
+                if (groups.length > 0) handleStartQuiz(groups[0]);
+                else handleBottomBarAddDeck();
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

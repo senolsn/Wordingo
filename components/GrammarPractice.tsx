@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, ArrowRight, Check, X, Loader2, AlertCircle, RotateCcw, Volume2, Keyboard, ListChecks } from 'lucide-react';
-import { GrammarAnswerMode, GrammarQuestion } from '../types';
+import { ArrowLeft, ArrowRight, Check, X, Loader2, AlertCircle, RotateCcw, Volume2, Keyboard, ListChecks, HelpCircle } from 'lucide-react';
+import { GrammarAnswerMode, GrammarQuestion, GrammarSentenceType } from '../types';
 import { generateGrammarExercise, isGrammarAnswerCorrect } from '../services/geminiService';
 import { speakEnglish } from '../services/ttsService';
 
 interface GrammarPracticeProps {
   onExit: () => void;
-  onRecordStudyTime?: (minutes: number) => void;
+  onRecordStudyTime?: (minutes: number, details?: any) => void;
 }
 
-const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const LEVELS = ['Karma', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 const TOPICS = [
   'Simple Present',
@@ -25,6 +25,32 @@ const TOPICS = [
   'Passive Voice',
   'Conditionals',
 ];
+
+const SENTENCE_TYPES: { id: GrammarSentenceType; label: string; symbol: string }[] = [
+  { id: 'positive', label: 'Olumlu Cümle', symbol: '+' },
+  { id: 'negative', label: 'Olumsuz Cümle', symbol: '−' },
+  { id: 'question', label: 'Olumlu Soru', symbol: '?' },
+  { id: 'negative_question', label: 'Olumsuz Soru', symbol: '!?' },
+];
+
+const SENTENCE_TYPE_BADGES: Record<GrammarSentenceType, { label: string; className: string }> = {
+  positive: {
+    label: 'Olumlu Cümle',
+    className: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+  },
+  negative: {
+    label: 'Olumsuz Cümle',
+    className: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+  },
+  question: {
+    label: 'Olumlu Soru',
+    className: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
+  },
+  negative_question: {
+    label: 'Olumsuz Soru',
+    className: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+  },
+};
 
 const QUESTION_COUNTS = [10, 20];
 
@@ -42,8 +68,14 @@ const primaryButtonClass =
 
 const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudyTime }) => {
   const [phase, setPhase] = useState<Phase>('setup');
-  const [level, setLevel] = useState('A1');
-  const [topic, setTopic] = useState(TOPICS[0]);
+  const [level, setLevel] = useState('Karma');
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([TOPICS[0]]);
+  const [selectedTypes, setSelectedTypes] = useState<GrammarSentenceType[]>([
+    'positive',
+    'negative',
+    'question',
+    'negative_question',
+  ]);
   const [count, setCount] = useState(20);
   const [answerMode, setAnswerMode] = useState<GrammarAnswerMode>('choice');
   const [error, setError] = useState<string | null>(null);
@@ -72,12 +104,38 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
     setPhase('playing');
   };
 
+  const toggleTopic = (item: string) => {
+    setSelectedTopics((prev) => {
+      if (prev.includes(item)) {
+        if (prev.length === 1) return prev; // En az bir konu seçili kalmalı
+        return prev.filter((t) => t !== item);
+      }
+      return [...prev, item];
+    });
+  };
+
+  const selectAllTopics = () => setSelectedTopics([...TOPICS]);
+  const resetTopics = () => setSelectedTopics([TOPICS[0]]);
+
+  const toggleSentenceType = (typeId: GrammarSentenceType) => {
+    setSelectedTypes((prev) => {
+      if (prev.includes(typeId)) {
+        if (prev.length === 1) return prev; // En az bir cümle türü seçili kalmalı
+        return prev.filter((t) => t !== typeId);
+      }
+      return [...prev, typeId];
+    });
+  };
+
+  const selectAllSentenceTypes = () =>
+    setSelectedTypes(['positive', 'negative', 'question', 'negative_question']);
+
   const generate = async () => {
     const requestId = ++requestRef.current;
     setError(null);
     setPhase('generating');
     try {
-      const generated = await generateGrammarExercise(topic, level, count);
+      const generated = await generateGrammarExercise(selectedTopics, level, count, selectedTypes);
       if (requestId !== requestRef.current) return;
       resetRound(generated);
     } catch (err) {
@@ -104,7 +162,17 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
   const finish = () => {
     setPhase('finished');
     if (onRecordStudyTime) {
-      onRecordStudyTime(Math.max(1, Math.round((Date.now() - startTimeRef.current) / 60000)));
+      const minutes = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 60000));
+      const topicTitle =
+        selectedTopics.length === 1
+          ? selectedTopics[0]
+          : `${selectedTopics.length} Konu (${selectedTopics.slice(0, 2).join(', ')}...)`;
+      onRecordStudyTime(minutes, {
+        type: 'grammar',
+        title: `Gramer: ${topicTitle}`,
+        wordsCount: questions.length,
+        groupCompleted: true,
+      });
     }
   };
 
@@ -126,14 +194,14 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
     if (phase !== 'playing' || answerMode !== 'choice') return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const question = questions[currentIndex];
-      if (!question || e.ctrlKey || e.metaKey || e.altKey) return;
+      const currentQuestion = questions[currentIndex];
+      if (!currentQuestion || e.ctrlKey || e.metaKey || e.altKey) return;
 
-      const option = question.options[Number(e.key) - 1];
+      const option = currentQuestion.options[Number(e.key) - 1];
       if (option) {
         e.preventDefault();
-        setAnswer(question.id, option);
-      } else if (e.key === 'Enter' && answers[question.id] && !(e.target instanceof HTMLButtonElement)) {
+        setAnswer(currentQuestion.id, option);
+      } else if (e.key === 'Enter' && answers[currentQuestion.id] && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         goNext();
       }
@@ -153,7 +221,7 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
       >
         <ArrowLeft size={18} />
       </button>
-      <span className="font-bold text-sm text-slate-900 dark:text-white mx-auto pr-11">{title}</span>
+      <span className="font-bold text-sm text-slate-900 dark:text-white mx-auto pr-11 truncate max-w-[240px] text-center">{title}</span>
     </div>
   );
 
@@ -173,24 +241,102 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
           )}
 
           <fieldset>
-            <legend className="text-sm font-bold mb-2">Seviye</legend>
-            <div className="grid grid-cols-6 gap-2">
+            <div className="flex items-center justify-between mb-2">
+              <legend className="text-sm font-bold">Seviye (Zorluk / Kelime Dağarcığı)</legend>
+            </div>
+            <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 sm:gap-2">
               {LEVELS.map((item) => (
-                <button key={item} type="button" aria-pressed={level === item} onClick={() => setLevel(item)} className={chipClass(level === item)}>
+                <button
+                  key={item}
+                  type="button"
+                  aria-pressed={level === item}
+                  onClick={() => setLevel(item)}
+                  className={chipClass(level === item)}
+                >
                   {item}
                 </button>
               ))}
             </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 flex items-center gap-1.5">
+              <HelpCircle size={13} className="shrink-0 text-slate-400" />
+              <span>Gramer kuralları sabittir; seviye cümlelerin kelime zorluğunu ve bağlamını belirler.</span>
+            </p>
           </fieldset>
 
           <fieldset>
-            <legend className="text-sm font-bold mb-2">Konu</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {TOPICS.map((item) => (
-                <button key={item} type="button" aria-pressed={topic === item} onClick={() => setTopic(item)} className={chipClass(topic === item)}>
-                  {item}
+            <div className="flex items-center justify-between mb-2">
+              <legend className="text-sm font-bold">
+                Konular <span className="text-xs font-normal text-slate-500">({selectedTopics.length} seçildi)</span>
+              </legend>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={selectAllTopics}
+                  className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold"
+                >
+                  Tümünü Seç
                 </button>
-              ))}
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <button
+                  type="button"
+                  onClick={resetTopics}
+                  className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 font-semibold"
+                >
+                  Tek Konu
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {TOPICS.map((item) => {
+                const isSelected = selectedTopics.includes(item);
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => toggleTopic(item)}
+                    className={`${chipClass(isSelected)} flex items-center justify-between text-left`}
+                  >
+                    <span className="truncate pr-1">{item}</span>
+                    {isSelected && <Check size={14} className="shrink-0 text-white" />}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <div className="flex items-center justify-between mb-2">
+              <legend className="text-sm font-bold">
+                Cümle Türleri <span className="text-xs font-normal text-slate-500">({selectedTypes.length}/4 seçildi)</span>
+              </legend>
+              <button
+                type="button"
+                onClick={selectAllSentenceTypes}
+                className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold"
+              >
+                Tümü
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {SENTENCE_TYPES.map((st) => {
+                const isSelected = selectedTypes.includes(st.id);
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => toggleSentenceType(st.id)}
+                    className={`${chipClass(isSelected)} flex items-center justify-between`}
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <span className="font-mono text-xs opacity-80">[{st.symbol}]</span>
+                      <span>{st.label}</span>
+                    </span>
+                    {isSelected && <Check size={14} className="shrink-0 text-white" />}
+                  </button>
+                );
+              })}
             </div>
           </fieldset>
 
@@ -229,14 +375,18 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
   }
 
   if (phase === 'generating') {
+    const topicSummary = selectedTopics.length === 1
+      ? selectedTopics[0]
+      : `${selectedTopics.length} konu (${selectedTopics.slice(0, 2).join(', ')}${selectedTopics.length > 2 ? '...' : ''})`;
+
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 px-6 text-center">
         <div className="w-16 h-16 rounded-3xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 flex items-center justify-center mb-5">
           <Loader2 className="h-8 w-8 animate-spin" />
         </div>
         <h2 className="text-xl font-extrabold text-slate-900 dark:text-white mb-1.5">Alıştırma Hazırlanıyor</h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs">
-          Yapay zeka {level} seviyesinde {count} adet {topic} cümlesi üretiyor...
+        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
+          Yapay zeka {level === 'Karma' ? 'Karma seviyede' : `${level} seviyesinde`} {count} adet {topicSummary} cümlesi üretiyor...
         </p>
         <button type="button" onClick={cancelGeneration} className="mt-6 min-h-[44px] px-5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white">
           Vazgeç
@@ -246,13 +396,17 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
   }
 
   if (phase === 'finished') {
-    const results = questions.map((question, index) => {
-      const userAnswer = (answers[question.id] || '').trim();
-      return { question, index, userAnswer, correct: isGrammarAnswerCorrect(question, userAnswer) };
+    const results = questions.map((q, index) => {
+      const userAnswer = (answers[q.id] || '').trim();
+      return { question: q, index, userAnswer, correct: isGrammarAnswerCorrect(q, userAnswer) };
     });
     const score = results.filter((r) => r.correct).length;
     const wrong = results.filter((r) => !r.correct);
     const visibleResults = onlyWrong ? wrong : results;
+
+    const topicSummary = selectedTopics.length === 1
+      ? selectedTopics[0]
+      : `${selectedTopics.length} Farklı Konu`;
 
     return (
       <div className={pageClass}>
@@ -260,7 +414,7 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
         <div className="flex-1 px-4 sm:px-6 max-w-lg mx-auto w-full py-6 pb-mobile-nav space-y-4">
           <div className="text-center">
             <div className="text-4xl font-extrabold text-blue-600 dark:text-blue-400">%{Math.round((score / questions.length) * 100)}</div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{topic} · {level}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{topicSummary} · {level}</p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-center">
@@ -286,11 +440,11 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
           )}
 
           <ol className="space-y-3">
-            {visibleResults.map(({ question, index, userAnswer, correct }) => {
-              const [before, after] = question.sentence.split('___');
+            {visibleResults.map(({ question: q, index, userAnswer, correct }) => {
+              const [before, after] = q.sentence.split('___');
               return (
                 <li
-                  key={question.id}
+                  key={q.id}
                   className={`p-4 rounded-2xl border bg-white dark:bg-slate-900 ${
                     correct ? 'border-emerald-300 dark:border-emerald-800' : 'border-rose-300 dark:border-rose-800'
                   }`}
@@ -300,30 +454,46 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
                       {correct ? <Check size={14} /> : <X size={14} />}
                       {index + 1}. {correct ? 'Doğru' : userAnswer ? 'Yanlış' : 'Boş'}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => speakEnglish(`${before}${question.answer}${after}`)}
-                      className="w-11 h-11 -my-2 -mr-2 flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                      aria-label={`${index + 1}. cümleyi dinle`}
-                    >
-                      <Volume2 size={18} />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {q.sentenceType && SENTENCE_TYPE_BADGES[q.sentenceType] && (
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${SENTENCE_TYPE_BADGES[q.sentenceType].className}`}>
+                          {SENTENCE_TYPE_BADGES[q.sentenceType].label}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => speakEnglish(`${before}${q.answer}${after}`)}
+                        className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        aria-label={`${index + 1}. cümleyi dinle`}
+                      >
+                        <Volume2 size={16} />
+                      </button>
+                    </div>
                   </div>
+
+                  {q.topic && (
+                    <div className="mb-2">
+                      <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200/50 dark:border-slate-700/50">
+                        {q.topic}
+                      </span>
+                    </div>
+                  )}
+
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
                     {before}
-                    <span className="text-emerald-600 dark:text-emerald-400 underline underline-offset-4">{question.answer}</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 underline underline-offset-4">{q.answer}</span>
                     {after}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{question.tr}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{q.tr}</p>
                   {!correct && (
                     <p className="text-xs mt-2">
                       <span className="text-slate-500 dark:text-slate-400">Cevabınız: </span>
                       <span className="text-rose-600 dark:text-rose-400 font-semibold">{userAnswer || '—'}</span>
                     </p>
                   )}
-                  {question.explanation && (
+                  {q.explanation && (
                     <p className="text-xs text-slate-600 dark:text-slate-300 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                      {question.explanation}
+                      {q.explanation}
                     </p>
                   )}
                 </li>
@@ -358,9 +528,15 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
   const isLast = currentIndex === questions.length - 1;
   const answeredCount = questions.filter((q) => (answers[q.id] || '').trim()).length;
 
+  const activeHeaderTitle = question.topic
+    ? `${question.topic} · ${currentIndex + 1} / ${questions.length}`
+    : selectedTopics.length === 1
+    ? `${selectedTopics[0]} · ${currentIndex + 1} / ${questions.length}`
+    : `Gramer · ${currentIndex + 1} / ${questions.length}`;
+
   return (
     <div className={pageClass}>
-      {renderHeader(`${topic} · ${currentIndex + 1} / ${questions.length}`, handleExitRound, 'Alıştırmadan çık')}
+      {renderHeader(activeHeaderTitle, handleExitRound, 'Alıştırmadan çık')}
       <div className="h-1 bg-slate-100 dark:bg-slate-800 w-full">
         <div className="h-full bg-blue-600 transition-all duration-300" style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }} />
       </div>
@@ -370,8 +546,26 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
           e.preventDefault();
           goNext();
         }}
-        className="flex-1 flex flex-col justify-center px-4 sm:px-6 py-6 max-w-lg mx-auto w-full space-y-6"
+        className="flex-1 flex flex-col justify-center px-4 sm:px-6 py-6 max-w-lg mx-auto w-full space-y-5"
       >
+        {/* Soru Rozetleri: Konu ve Cümle Türü */}
+        <div className="flex items-center justify-center gap-2 flex-wrap">
+          {question.topic && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              {question.topic}
+            </span>
+          )}
+          {question.sentenceType && SENTENCE_TYPE_BADGES[question.sentenceType] && (
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                SENTENCE_TYPE_BADGES[question.sentenceType].className
+              }`}
+            >
+              {SENTENCE_TYPE_BADGES[question.sentenceType].label}
+            </span>
+          )}
+        </div>
+
         <div className="text-center">
           <p className="text-xl sm:text-2xl font-bold leading-relaxed text-slate-900 dark:text-white">
             {before}
@@ -412,7 +606,7 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
             autoFocus
             value={currentAnswer}
             onChange={(e) => setAnswer(question.id, e.target.value)}
-            placeholder="Boşluğa gelecek fiili yazın"
+            placeholder="Boşluğa gelecek ifadeyi yazın"
             aria-label="Cevabınız"
             autoComplete="off"
             autoCapitalize="off"

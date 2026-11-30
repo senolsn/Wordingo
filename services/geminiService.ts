@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type, Schema } from "@google/genai";
-import { Word, QuizQuestion, QuizDirection, GrammarQuestion } from '../types';
+import { Word, QuizQuestion, QuizDirection, GrammarQuestion, GrammarSentenceType } from '../types';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
 const ai = new GoogleGenAI({ apiKey });
@@ -269,6 +269,8 @@ type RawGrammarItem = {
   distractors: string[];
   tr: string;
   explanation: string;
+  topic?: string;
+  sentenceType?: GrammarSentenceType;
 };
 
 const BLANK_ADVERBS = new Set(['already', 'just', 'never', 'ever', 'always', 'usually', 'often', 'sometimes', 'rarely', 'still', 'recently']);
@@ -343,11 +345,16 @@ const toGrammarCandidate = (item: RawGrammarItem): GrammarCandidate | null => {
   if (sentence.split(BLANK).length !== 2 || !answer || !baseVerb) return null;
 
   // Boşluğun yanındaki kelime cevapta da varsa cümle bozulur ("He never never forgets")
-  const [before, after] = sentence.split(BLANK).map(part => normalizeAnswer(part).split(' '));
-  const answerWords = normalizeAnswer(answer).split(' ');
-  if (before[before.length - 1] === answerWords[0] || after[0] === answerWords[answerWords.length - 1]) return null;
+  const [beforePart, afterPart] = sentence.split(BLANK);
+  const beforeWords = normalizeAnswer(beforePart).split(' ').filter(Boolean);
+  const afterWords = normalizeAnswer(afterPart).split(' ').filter(Boolean);
+  const answerWords = normalizeAnswer(answer).split(' ').filter(Boolean);
+
+  if (beforeWords.length > 0 && beforeWords[beforeWords.length - 1] === answerWords[0]) return null;
+  if (afterWords.length > 0 && afterWords[0] === answerWords[answerWords.length - 1]) return null;
+
   // Cevaptaki zarf cümlenin başka bir yerinde de geçiyorsa aynı hata oluşur ("has already left already")
-  const outsideWords = [...before, ...after].map(word => word.replace(/[.,!?]/g, ''));
+  const outsideWords = [...beforeWords, ...afterWords].map(word => word.replace(/[.,!?]/g, ''));
   if (answerWords.some(word => BLANK_ADVERBS.has(word) && outsideWords.includes(word))) return null;
 
   const acceptableAnswers = (item.acceptableAnswers || []).map(a => a.trim()).filter(Boolean);
@@ -373,53 +380,98 @@ const toGrammarCandidate = (item: RawGrammarItem): GrammarCandidate | null => {
     distractors,
     tr: item.tr || '',
     explanation: item.explanation || '',
+    topic: item.topic || undefined,
+    sentenceType: item.sentenceType || undefined,
   };
 };
 
 /**
- * Seçilen gramer konusu ve CEFR seviyesine göre fiil boşluklu cümleler üretir.
+ * Seçilen gramer konuları, CEFR seviyesi ve cümle tiplerine göre fiil boşluklu cümleler üretir.
  * Çeldiriciler aynı istekte üretilir; böylece yazma ve seçme modları aynı veriyi kullanır.
  */
 export const generateGrammarExercise = async (
-  topic: string,
+  topics: string | string[],
   level: string,
-  count: number = 20
+  count: number = 20,
+  sentenceTypes: GrammarSentenceType[] = ['positive', 'negative', 'question', 'negative_question']
 ): Promise<GrammarQuestion[]> => {
   if (!apiKey) throw new Error("API Key is missing");
+
+  const topicList = Array.isArray(topics) ? topics : [topics];
+  const topicNames = topicList.join(', ');
+  const typesToGenerate = sentenceTypes.length > 0 ? sentenceTypes : ['positive', 'negative', 'question', 'negative_question'];
 
   const responseSchema: Schema = {
     type: Type.ARRAY,
     items: {
       type: Type.OBJECT,
       properties: {
+        topic: { type: Type.STRING, description: "The specific grammar topic tested by this sentence" },
+        sentenceType: {
+          type: Type.STRING,
+          enum: ["positive", "negative", "question", "negative_question"],
+          description: "Structure: positive, negative, question, or negative_question",
+        },
         sentence: { type: Type.STRING, description: "English sentence with exactly one ___ in place of the verb phrase" },
-        baseVerb: { type: Type.STRING, description: "Hint: base form of the verb, prefixed with 'not' if negative" },
+        baseVerb: { type: Type.STRING, description: "Hint: base verb for statements (e.g. 'go' or 'not / go'); for questions include the subject (e.g. 'you / go' or 'she / not / call')" },
         answer: { type: Type.STRING, description: "The exact text that fills the blank" },
         acceptableAnswers: { type: Type.ARRAY, items: { type: Type.STRING }, description: "Other equally correct fillings, e.g. contracted forms" },
         distractors: { type: Type.ARRAY, items: { type: Type.STRING }, description: "Exactly 5 incorrect fillings" },
         tr: { type: Type.STRING, description: "Natural Turkish translation of the completed sentence" },
         explanation: { type: Type.STRING, description: "One short Turkish sentence explaining why the answer is correct" },
       },
-      required: ["sentence", "baseVerb", "answer", "acceptableAnswers", "distractors", "tr", "explanation"],
+      required: ["sentence", "baseVerb", "answer", "acceptableAnswers", "distractors", "tr", "explanation", "sentenceType", "topic"],
     },
   };
 
+  const levelInstruction = level === 'Karma' || level === 'All'
+    ? 'Mixed CEFR levels: use practical, realistic sentences with natural variety in vocabulary.'
+    : `Target CEFR level "${level}": vocabulary and sentence context must be strictly appropriate for level "${level}". (e.g. A1-A2: simple everyday words; B1-B2: richer vocabulary and varied contexts; C1-C2: nuanced, complex expressions).`;
+
+  const typesGuide = typesToGenerate.map(t => {
+    switch (t) {
+      case 'positive': return '"positive" (Affirmative statement, e.g. "She works in an office.")';
+      case 'negative': return '"negative" (Negative statement, e.g. "They don\'t eat meat.")';
+      case 'question': return '"question" (Positive question / interrogative, e.g. "Do you like tea?" or "Where did you go?")';
+      case 'negative_question': return '"negative_question" (Negative question, e.g. "Don\'t you know him?" or "Why didn\'t she call?")';
+    }
+  }).join('\n    - ');
+
   const prompt = `
-  Create ${count + 8} different fill-in-the-blank sentences to practise the English grammar topic "${topic}" at CEFR level "${level}".
+  Create ${count + 8} different fill-in-the-blank sentences to practise English grammar.
+
+  Selected topics: ${topicNames}
+  ${topicList.length > 1 ? `Distribute the sentences evenly across the selected topics (${topicNames}). Set each item's "topic" field to the specific topic.` : `All sentences should test "${topicNames}". Set each item's "topic" field to "${topicNames}".`}
+
+  Level requirement:
+  ${levelInstruction}
+
+  Sentence types requirement:
+  Distribute sentences in a balanced mix across the following sentence types:
+    - ${typesGuide}
+  Each item's "sentenceType" field must be one of: ${JSON.stringify(typesToGenerate)}.
 
   Rules:
-  1. Each sentence contains exactly one blank written as ___ . The blank replaces the COMPLETE, contiguous verb phrase, including auxiliaries and negation (e.g. "doesn't work", "has eaten", "is going to rain").
-  2. Do not write questions. Write only affirmative and negative statements.
-  3. "baseVerb" is the hint shown to the student: the infinitive without "to" (e.g. "go"). For negative sentences write it as "not / go".
-  3b. Replacing ___ with "answer" must produce a correct sentence with NO repeated words. An adverb such as "always" or "never" that comes before the whole verb phrase stays in the sentence, outside the blank, and is NOT part of "answer" (e.g. "He never ___ his homework." -> "forgets"). Only when an adverb sits in the middle of the verb phrase (e.g. "has already eaten") is it part of the blank; then it must not appear in the sentence, and the hint includes it (e.g. "already / eat").
-  4. The context (time expressions, signal words) must make "${topic}" the only natural choice.
-  5. "acceptableAnswers" lists every other correct filling, such as contracted and full forms.
-  6. "distractors" are exactly 5 different fillings that are DEFINITELY WRONG. Test each one by putting it into the sentence: if a native speaker could accept it, even with a slightly different meaning, you must not use it as a distractor. Never offer another tense, modal or future form that also works in that sentence; list every such alternative in "acceptableAnswers" instead. Prefer clearly broken forms of the SAME verb (wrong agreement, wrong participle, missing or wrong auxiliary).
-     - Passive Voice: distractors are active forms or broken passives ("is speak", "was build", "has been find"), never a correct passive in another tense or with another modal.
-     - Modal Verbs: keep the same modal and break the verb form ("must signed", "must to sign"); never swap in a different modal.
-     - Future (will) and Future (be going to): never use the other future form or the present continuous as a distractor.
-  6b. When "be" is the main verb, frequency adverbs come AFTER it ("He is never late"), so do not write "He never is late".
-  7. Vary subjects, verbs and everyday contexts. Mix affirmative and negative sentences. Keep vocabulary suitable for level "${level}".
+  1. Each sentence contains EXACTLY ONE blank written as ___ .
+  2. For statements ("positive" and "negative"):
+     - The blank replaces the COMPLETE, contiguous verb phrase, including auxiliaries and negation (e.g. "doesn't work", "has eaten", "is going to rain").
+     - "baseVerb" is the hint: infinitive without "to" (e.g. "go"). For negative sentences write it as "not / go".
+  3. For questions ("question" and "negative_question"):
+     - In English questions with subject-auxiliary inversion, the blank ___ MUST cover the auxiliary, the subject, and the verb phrase so that the sentence has only a single blank.
+       Examples:
+       * Yes/No positive question: "___ coffee in the morning?" -> answer: "Do you drink", baseVerb: "you / drink"
+       * Wh- positive question: "Where ___ yesterday?" -> answer: "did they go", baseVerb: "they / go"
+       * Negative Yes/No question: "___ about tomorrow's exam?" -> answer: "Don't you know", baseVerb: "you / not / know"
+       * Negative Wh- question: "Why ___ earlier?" -> answer: "didn't you call", baseVerb: "you / not / call"
+       * Subject question without inversion: "Who ___ that noise?" -> answer: "made", baseVerb: "make"
+     - "baseVerb" for questions MUST include the subject and base verb (e.g. "you / visit", "she / not / call", "they / finish").
+     - NEVER duplicate the subject in the sentence outside the blank! (e.g. If answer is "did you go", the sentence must NOT be "___ you yesterday?").
+  4. Replacing ___ with "answer" must produce a natural, correct sentence with NO repeated words.
+  5. An adverb such as "always" or "never" that comes before the whole verb phrase stays in the sentence, outside the blank (e.g. "He never ___ his homework." -> "forgets"). Only when an adverb sits in the middle of the verb phrase (e.g. "has already eaten" or "have you ever been") is it part of the blank; then it must not appear in the sentence, and the hint includes it (e.g. "you / ever / see" -> "Have you ever seen").
+  6. The context (time expressions, signal words) must make the target grammar topic the only natural choice.
+  7. "acceptableAnswers" lists all other valid fillings, especially contracted vs full forms (e.g. ["didn't you call", "did you not call"], ["don't go", "do not go"]).
+  8. "distractors" are exactly 5 different fillings that are DEFINITELY WRONG. Prefer clearly broken forms of the SAME verb and grammatical shape (wrong auxiliary, wrong word order, wrong participle, e.g. "didn't you called", "do you went", "are you go", "doesn't you know").
+  9. Vary subjects, verbs and everyday contexts.
   `;
 
   const response = await ai.models.generateContent({
@@ -428,7 +480,7 @@ export const generateGrammarExercise = async (
     config: {
       responseMimeType: "application/json",
       responseSchema: responseSchema,
-      systemInstruction: "You are an expert English grammar teacher for Turkish students. Every sentence must be grammatically accurate.",
+      systemInstruction: "You are an expert English grammar teacher for Turkish students. Every sentence must be grammatically accurate and natural.",
       temperature: 0.9,
     },
   });

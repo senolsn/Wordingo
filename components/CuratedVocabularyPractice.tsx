@@ -27,6 +27,7 @@ interface CuratedVocabularyPracticeProps {
   storageKey: string;
   words: CuratedWord[];
   onExit: () => void;
+  onRecordStudyTime?: (minutes: number, details?: any) => void;
 }
 
 // Helper to shuffle array (Fisher-Yates)
@@ -45,8 +46,23 @@ export const CuratedVocabularyPractice: React.FC<CuratedVocabularyPracticeProps>
   badgeText,
   storageKey,
   words: initialWords,
-  onExit
+  onExit,
+  onRecordStudyTime,
 }) => {
+  const startTimeRef = useRef(Date.now());
+
+  const handleExitWithRecord = () => {
+    if (onRecordStudyTime && initialWords.length > 0) {
+      const minutes = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 60000));
+      onRecordStudyTime(minutes, {
+        type: 'vocabulary',
+        title: `${title} Pratiği`,
+        wordsCount: Math.min(initialWords.length, 15),
+        groupCompleted: false,
+      });
+    }
+    onExit();
+  };
   const [activeTab, setActiveTab] = useState<'cards' | 'list'>('cards');
   const [shuffleVersion, setShuffleVersion] = useState(0);
   const [words, setWords] = useState<CuratedWord[]>(initialWords);
@@ -190,7 +206,7 @@ export const CuratedVocabularyPractice: React.FC<CuratedVocabularyPracticeProps>
           toggleCardFlip(words[currentIndex].id);
         }
       } else if (e.key === 'Escape') {
-        onExit();
+        handleExitWithRecord();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -221,7 +237,7 @@ export const CuratedVocabularyPractice: React.FC<CuratedVocabularyPracticeProps>
           {/* Left: Back button + Title & Badge */}
           <div className="flex items-center gap-2 min-w-0">
             <button
-              onClick={onExit}
+              onClick={handleExitWithRecord}
               className="flex items-center justify-center w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
               title="Dashboard'a Dön"
               aria-label="Dashboard'a Dön"
