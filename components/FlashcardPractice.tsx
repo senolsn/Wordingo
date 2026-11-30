@@ -24,6 +24,7 @@ interface FlashcardPracticeProps {
   group: WordGroup;
   onExit: () => void;
   onStartQuiz?: () => void;
+  onRecordStudyTime?: (minutes: number, details?: any) => void;
 }
 
 type PracticeDirection = 'en-to-tr' | 'tr-to-en';
@@ -40,8 +41,24 @@ const shuffleArray = <T,>(arr: T[]): T[] => {
 
 export const FlashcardPractice: React.FC<FlashcardPracticeProps> = ({
   group,
-  onExit
+  onExit,
+  onStartQuiz,
+  onRecordStudyTime,
 }) => {
+  const startTimeRef = useRef(Date.now());
+
+  const handleExitWithRecord = () => {
+    if (onRecordStudyTime && group.words && group.words.length > 0) {
+      const minutes = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 60000));
+      onRecordStudyTime(minutes, {
+        type: 'flashcard',
+        title: `Kartlar: ${group.name}`,
+        wordsCount: group.words.length,
+        groupCompleted: false,
+      });
+    }
+    onExit();
+  };
   // Practice direction selection (asked at the beginning)
   const [direction, setDirection] = useState<PracticeDirection | null>(null);
   const [activeTab, setActiveTab] = useState<'cards' | 'list'>('cards');
@@ -179,7 +196,7 @@ export const FlashcardPractice: React.FC<FlashcardPracticeProps> = ({
           toggleCardFlip(words[currentIndex].id);
         }
       } else if (e.key === 'Escape') {
-        onExit();
+        handleExitWithRecord();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -222,7 +239,7 @@ export const FlashcardPractice: React.FC<FlashcardPracticeProps> = ({
           Flashcard pratiği yapabilmek için gruba önce kelime eklemelisiniz.
         </p>
         <button
-          onClick={onExit}
+          onClick={handleExitWithRecord}
           className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-all"
         >
           Geri Dön
@@ -238,7 +255,7 @@ export const FlashcardPractice: React.FC<FlashcardPracticeProps> = ({
         {/* Header */}
         <div className="flex items-center px-4 py-3 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md">
           <button
-            onClick={onExit}
+            onClick={handleExitWithRecord}
             className="flex items-center justify-center w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             aria-label="Geri Dön"
           >
@@ -328,7 +345,7 @@ export const FlashcardPractice: React.FC<FlashcardPracticeProps> = ({
           {/* Left: Back button & Direction Badge */}
           <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={onExit}
+              onClick={handleExitWithRecord}
               className="flex items-center justify-center w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
               title="Dashboard'a Dön"
               aria-label="Dashboard'a Dön"

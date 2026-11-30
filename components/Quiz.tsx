@@ -23,7 +23,7 @@ interface QuizProps {
   onExit: () => void;
   onUpdateMistakes?: (wordIds: string[]) => void;
   onPerfectCompletion?: () => void;
-  onRecordStudyTime?: (minutes: number) => void;
+  onRecordStudyTime?: (minutes: number, details?: any) => void;
 }
 
 const Quiz: React.FC<QuizProps> = ({
@@ -152,7 +152,12 @@ const Quiz: React.FC<QuizProps> = ({
 
       if (onRecordStudyTime) {
         const minutes = Math.max(1, Math.round((Date.now() - quizStartTime) / 60000));
-        onRecordStudyTime(minutes);
+        onRecordStudyTime(minutes, {
+          type: 'quiz',
+          title: `Quiz: ${group.name}`,
+          wordsCount: group.words.length,
+          groupCompleted: true,
+        });
       }
     }
   };
