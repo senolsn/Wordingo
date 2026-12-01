@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, ArrowRight, Check, X, Loader2, AlertCircle, RotateCcw, Volume2, Keyboard, ListChecks, HelpCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, X, Loader2, AlertCircle, RotateCcw, Volume2, Keyboard, ListChecks, HelpCircle, Eye, EyeOff } from 'lucide-react';
 import { GrammarAnswerMode, GrammarQuestion, GrammarSentenceType } from '../types';
 import { generateGrammarExercise, isGrammarAnswerCorrect } from '../services/geminiService';
 import { speakEnglish } from '../services/ttsService';
@@ -54,6 +54,27 @@ const SENTENCE_TYPE_BADGES: Record<GrammarSentenceType, { label: string; classNa
 
 const QUESTION_COUNTS = [10, 20];
 
+// Soru ekranında gizlenebilen ipucu etiketleri
+const HINTS_STORAGE_KEY = 'wordingo_grammar_hints';
+
+const loadHintVisibility = () => {
+  const defaults = { topic: true, sentenceType: true };
+  try {
+    return { ...defaults, ...JSON.parse(localStorage.getItem(HINTS_STORAGE_KEY) || '{}') };
+  } catch {
+    return defaults;
+  }
+};
+
+const hintToggleClass =
+  'min-h-[44px] flex items-center group focus:outline-none';
+
+const hintPillClass =
+  'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border group-focus-visible:ring-2 group-focus-visible:ring-blue-500';
+
+const hiddenHintPillClass =
+  'border-dashed border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400';
+
 type Phase = 'setup' | 'generating' | 'playing' | 'finished';
 
 const chipClass = (active: boolean) =>
@@ -79,6 +100,7 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
   const [count, setCount] = useState(20);
   const [answerMode, setAnswerMode] = useState<GrammarAnswerMode>('choice');
   const [error, setError] = useState<string | null>(null);
+  const [visibleHints, setVisibleHints] = useState(loadHintVisibility);
 
   const [questions, setQuestions] = useState<GrammarQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -94,6 +116,16 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [phase]);
+
+  const toggleHint = (key: 'topic' | 'sentenceType') => {
+    const next = { ...visibleHints, [key]: !visibleHints[key] };
+    setVisibleHints(next);
+    try {
+      localStorage.setItem(HINTS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Depolama kapalıysa tercih yalnızca bu oturumda geçerli olur
+    }
+  };
 
   const resetRound = (nextQuestions: GrammarQuestion[]) => {
     setQuestions(nextQuestions);
@@ -365,6 +397,31 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
             </div>
           </fieldset>
 
+          <fieldset>
+            <legend className="text-sm font-bold mb-2">Soru üstündeki ipuçları</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                { key: 'topic', label: 'Konu' },
+                { key: 'sentenceType', label: 'Cümle türü' },
+              ] as const).map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={visibleHints[key]}
+                  onClick={() => toggleHint(key)}
+                  className={`${chipClass(visibleHints[key])} flex items-center justify-center gap-2`}
+                >
+                  {visibleHints[key] ? <Eye size={16} /> : <EyeOff size={16} />}
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 flex items-center gap-1.5">
+              <HelpCircle size={13} className="shrink-0 text-slate-400" />
+              <span>Cümlenin anlamından kendiniz çıkarmak isterseniz kapatın. Alıştırma sırasında da açıp kapatabilirsiniz.</span>
+            </p>
+          </fieldset>
+
           <button type="button" onClick={generate} className={primaryButtonClass}>
             <span>Alıştırmayı Oluştur</span>
             <ArrowRight size={16} />
@@ -528,11 +585,12 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
   const isLast = currentIndex === questions.length - 1;
   const answeredCount = questions.filter((q) => (answers[q.id] || '').trim()).length;
 
-  const activeHeaderTitle = question.topic
-    ? `${question.topic} · ${currentIndex + 1} / ${questions.length}`
-    : selectedTopics.length === 1
-    ? `${selectedTopics[0]} · ${currentIndex + 1} / ${questions.length}`
-    : `Gramer · ${currentIndex + 1} / ${questions.length}`;
+  // Konu gizliyken başlık da konuyu ele vermemeli
+  const headerTopic = visibleHints.topic
+    ? question.topic || (selectedTopics.length === 1 ? selectedTopics[0] : undefined)
+    : undefined;
+  const activeHeaderTitle = `${headerTopic || 'Gramer'} · ${currentIndex + 1} / ${questions.length}`;
+  const typeBadge = question.sentenceType ? SENTENCE_TYPE_BADGES[question.sentenceType] : undefined;
 
   return (
     <div className={pageClass}>
@@ -548,21 +606,47 @@ const GrammarPractice: React.FC<GrammarPracticeProps> = ({ onExit, onRecordStudy
         }}
         className="flex-1 flex flex-col justify-center px-4 sm:px-6 py-6 max-w-lg mx-auto w-full space-y-5"
       >
-        {/* Soru Rozetleri: Konu ve Cümle Türü */}
+        {/* Soru Rozetleri: Konu ve Cümle Türü (dokununca gizlenir / gösterilir) */}
         <div className="flex items-center justify-center gap-2 flex-wrap">
           {question.topic && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-              {question.topic}
-            </span>
-          )}
-          {question.sentenceType && SENTENCE_TYPE_BADGES[question.sentenceType] && (
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                SENTENCE_TYPE_BADGES[question.sentenceType].className
-              }`}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                toggleHint('topic');
+              }}
+              className={hintToggleClass}
+              title={visibleHints.topic ? 'Konuyu gizle' : 'Konuyu göster'}
+              aria-label={visibleHints.topic ? `Konu: ${question.topic}. Gizle` : 'Konuyu göster'}
             >
-              {SENTENCE_TYPE_BADGES[question.sentenceType].label}
-            </span>
+              <span
+                className={`${hintPillClass} ${
+                  visibleHints.topic
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    : hiddenHintPillClass
+                }`}
+              >
+                {visibleHints.topic ? question.topic : 'Konu'}
+                {visibleHints.topic ? <EyeOff size={12} className="opacity-60" /> : <Eye size={12} />}
+              </span>
+            </button>
+          )}
+          {typeBadge && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                toggleHint('sentenceType');
+              }}
+              className={hintToggleClass}
+              title={visibleHints.sentenceType ? 'Cümle türünü gizle' : 'Cümle türünü göster'}
+              aria-label={visibleHints.sentenceType ? `Cümle türü: ${typeBadge.label}. Gizle` : 'Cümle türünü göster'}
+            >
+              <span className={`${hintPillClass} ${visibleHints.sentenceType ? typeBadge.className : hiddenHintPillClass}`}>
+                {visibleHints.sentenceType ? typeBadge.label : 'Cümle türü'}
+                {visibleHints.sentenceType ? <EyeOff size={12} className="opacity-60" /> : <Eye size={12} />}
+              </span>
+            </button>
           )}
         </div>
 
