@@ -31,6 +31,7 @@ export enum ViewState {
   TECH_WORDS = 'TECH_WORDS',
   DUEL = 'DUEL',
   GRAMMAR = 'GRAMMAR',
+  READING = 'READING',
   MISTAKES = 'MISTAKES',
   SETTINGS = 'SETTINGS',
   PROFILE = 'SETTINGS',
@@ -140,4 +141,29 @@ export interface GrammarQuestion {
   explanation: string;
   topic?: string;
   sentenceType?: GrammarSentenceType;
+}
+
+
+// Okuma & Dinleme (yapay zeka ile hikaye)
+export interface ReadingVocabItem {
+  en: string;
+  tr: string;
+}
+
+export interface ReadingQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  answer: string;
+  explanation: string;
+}
+
+export interface ReadingStory {
+  title: string;
+  titleTr: string;
+  level: string;
+  topic: string;
+  paragraphs: string[];
+  vocabulary: ReadingVocabItem[];
+  questions: ReadingQuestion[];
 }

@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type, Schema } from "@google/genai";
-import { Word, QuizQuestion, QuizDirection, GrammarQuestion, GrammarSentenceType } from '../types';
+import { Word, QuizQuestion, QuizDirection, GrammarQuestion, GrammarSentenceType, ReadingStory } from '../types';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
 const ai = new GoogleGenAI({ apiKey });
@@ -497,4 +497,110 @@ export const generateGrammarExercise = async (
   }
 
   return questions;
+};
+
+
+export type ReadingLength = 'short' | 'medium' | 'long';
+
+const READING_LENGTHS: Record<ReadingLength, { paragraphs: number; words: string }> = {
+  short: { paragraphs: 3, words: '120-180' },
+  medium: { paragraphs: 4, words: '220-300' },
+  long: { paragraphs: 6, words: '350-450' },
+};
+
+/**
+ * Seviye ve konuya göre tek bir API isteğiyle okuma hikayesi, kelime listesi
+ * ve anlama soruları üretir (günlük kotayı korumak için tek istek).
+ */
+export const generateReadingStory = async (
+  topic: string,
+  level: string,
+  length: ReadingLength = 'medium'
+): Promise<ReadingStory> => {
+  if (!apiKey) throw new Error("API Key is missing");
+
+  const cfg = READING_LENGTHS[length];
+
+  const responseSchema: Schema = {
+    type: Type.OBJECT,
+    properties: {
+      title: { type: Type.STRING },
+      titleTr: { type: Type.STRING },
+      paragraphs: { type: Type.ARRAY, items: { type: Type.STRING } },
+      vocabulary: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: { en: { type: Type.STRING }, tr: { type: Type.STRING } },
+          required: ["en", "tr"],
+        },
+      },
+      questions: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            question: { type: Type.STRING },
+            options: { type: Type.ARRAY, items: { type: Type.STRING } },
+            answer: { type: Type.STRING },
+            explanation: { type: Type.STRING },
+          },
+          required: ["question", "options", "answer", "explanation"],
+        },
+      },
+    },
+    required: ["title", "titleTr", "paragraphs", "vocabulary", "questions"],
+  };
+
+  const prompt = `Write an engaging English reading passage for a Turkish learner.
+Topic: "${topic}"
+CEFR level: ${level} (vocabulary, sentence length and grammar must match this level exactly)
+Length: exactly ${cfg.paragraphs} paragraphs, about ${cfg.words} words in total.
+
+Rules:
+- It must read like a real story or article with a beginning and an end, not a word list.
+- Plain text only: no markdown, no asterisks, no bullet points, no emojis, no numbered lines.
+- Use normal punctuation so the text can be read aloud sentence by sentence.
+- "title": a short English title. "titleTr": its Turkish translation.
+- "vocabulary": 6-8 useful words or phrases that actually appear in the passage and are slightly challenging for the level, each with a short Turkish meaning (as used in the passage).
+- "questions": exactly 4 multiple-choice comprehension questions about the passage, each with 4 options. "answer" must be copied exactly from one option. "explanation" is one short Turkish sentence. Spread the correct answer across different positions.`;
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: prompt,
+    config: {
+      responseMimeType: "application/json",
+      responseSchema,
+      temperature: 0.9,
+      systemInstruction: "You are an expert English teacher writing graded reading material for Turkish students.",
+    },
+  });
+
+  const raw = response.text;
+  if (!raw) throw new Error("Empty reading response");
+
+  const data = JSON.parse(raw) as {
+    title: string;
+    titleTr: string;
+    paragraphs: string[];
+    vocabulary: { en: string; tr: string }[];
+    questions: { question: string; options: string[]; answer: string; explanation: string }[];
+  };
+
+  const paragraphs = (data.paragraphs || []).map((p) => p.trim()).filter(Boolean);
+  if (paragraphs.length === 0) throw new Error("Reading story has no paragraphs");
+
+  const questions = (data.questions || [])
+    .filter((q) => q.question && Array.isArray(q.options) && q.options.length >= 2 && q.options.includes(q.answer))
+    .map((q) => ({ ...q, id: generateId() }));
+
+  return {
+    title: data.title?.trim() || topic,
+    titleTr: data.titleTr?.trim() || '',
+    level,
+    topic,
+    paragraphs,
+    vocabulary: (data.vocabulary || []).filter((v) => v.en && v.tr),
+    questions,
+  };
 };

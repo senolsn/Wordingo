@@ -158,6 +158,8 @@ export const speakEnglish = (
       };
 
       utterance.onerror = (e) => {
+        // cancel() ile bilerek durdurulan konuşma hata sayılmaz; yedek sese geçme
+        if (e.error === 'interrupted' || e.error === 'canceled') return;
         console.warn('SpeechSynthesis error, switching to audio fallback:', e);
         playWebAudioFallback(trimmed, accent, options);
       };
@@ -224,5 +226,18 @@ const playWebAudioFallback = (
   } catch (err) {
     console.warn('playWebAudioFallback failed:', err);
     options?.onError?.();
+  }
+};
+
+/**
+ * Devam eden konuşmayı durdurur (okuma/dinleme modülü için).
+ */
+export const stopSpeaking = () => {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
   }
 };
