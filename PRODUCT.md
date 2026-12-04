@@ -27,6 +27,10 @@ Geleneksel ve statik flashcard uygulamalarından farklı olarak, Gemini AI kulla
   - Manuel kelime ekleme, düzenleme ve Excel üzerinden toplu içe/dışa aktarma.
   - Çift yönlü quiz çözme (TR→EN ve EN→TR).
   - Hata sayacı (`wrong_count`) ve mükemmel tamamlama (`perfect_completion_count`) ile eksikleri takip etme.
+  - Yapay zeka ile gramer alıştırması (fiil boşluğu) ve seviyeye uygun okuma hikayesi üretme; hikayeyi cümle cümle dinleme.
+  - Arkadaşla 2 kişilik canlı düello (klasik yarış veya ilk bilenin puan aldığı "Kapışma" modu).
+  - Hazır çevrimdışı setlerle (düzensiz fiiller, phrasal verbs, Oxford, YDS, iş, seyahat, günlük, yazılım) çalışma.
+  - Aktivite takvimi, günlük seri ve günlük hedef ile düzenli çalışmayı takip etme.
 
 ## Capabilities and Constraints
 
