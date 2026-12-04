@@ -62,7 +62,7 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { DailyGoalModal } from './components/DailyGoalModal';
 import { PwaInstallModal } from './components/PwaInstallModal';
 import ActivityCalendar from './components/ActivityCalendar';
-import { purgeSeededActivity, recordActivity, ActivityType } from './services/activityService';
+import { purgeSeededActivity, recordActivity, getEffectiveStreak, ActivityType } from './services/activityService';
 
 const App: React.FC = () => {
   const [session, setSession] = useState<any>(null);
@@ -230,9 +230,9 @@ const App: React.FC = () => {
   useEffect(() => {
     if (session?.user) {
       fetchGroups();
+      // Seri yalnızca gerçek çalışmada (quiz, kart, gramer vb.) güncellenir;
+      // uygulamayı sadece açmak seriyi sürdürmez.
       fetchUserProfile(session.user.id);
-      // Record today's login activity / refresh streak
-      handleRecordStudyTime(0);
     }
   }, [session?.user?.id]);
 
@@ -824,7 +824,7 @@ const App: React.FC = () => {
   const allMistakeWords: Word[] = groups.flatMap((g) => (g.words || []).filter((w) => (w.wrong_count || 0) > 0));
   const uniqueMistakes: Word[] = Array.from(new Map<string, Word>(allMistakeWords.map((w) => [w.id, w])).values());
   const totalMistakes = uniqueMistakes.length;
-  const streakDays = userProfile?.streak_days ?? 1;
+  const streakDays = getEffectiveStreak(userProfile?.streak_days, userProfile?.last_active_date, session?.user?.id);
   const studyMinutes = userProfile?.study_time_minutes ?? 0;
   const userEmail = session?.user?.email || '';
   const userInitial = userEmail ? userEmail.charAt(0).toUpperCase() : 'W';
@@ -929,7 +929,7 @@ const App: React.FC = () => {
                       className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200/70 dark:border-amber-900/40 text-amber-600 dark:text-amber-400 text-xs font-bold transition-all active:scale-95 cursor-pointer"
                       title={`${streakDays} Günlük Çalışma Serisi - Takvimi Aç`}
                     >
-                      <Flame size={14} className="fill-amber-400 text-amber-500" />
+                      <Flame size={14} className={streakDays > 0 ? 'fill-amber-400 text-amber-500' : 'text-slate-400'} />
                       <span>{streakDays} Gün</span>
                     </button>
 

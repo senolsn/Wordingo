@@ -184,6 +184,42 @@ export const purgeSeededActivity = (userId?: string): void => {
 };
 
 /**
+ * Seri (streak) hâlâ geçerli mi? Sunucudaki `streak_days` değeri yalnızca çalışma
+ * kaydedildiğinde güncellendiği için, kullanıcı bir gün atlayınca eski sayı ekranda
+ * kalıyordu. Bu fonksiyon gösterilecek güncel seriyi hesaplar:
+ *  - Son çalışma bugün veya dün ise seri sürer.
+ *  - Daha eskiyse (en az bir tam gün atlanmışsa) seri 0'dır.
+ * Sunucu tarihi UTC olabileceği için 2 gün farkta, bu cihazdaki kayıtlarda bugün/dün
+ * çalışma varsa seri korunur (gece 00:00-03:00 arası saat dilimi kayması).
+ */
+export const getEffectiveStreak = (
+  streakDays: number | null | undefined,
+  lastActiveDate: string | null | undefined,
+  userId?: string,
+  now: Date = new Date()
+): number => {
+  const streak = streakDays ?? 0;
+  if (streak <= 0) return 0;
+  if (!lastActiveDate) return streak; // Tarih bilinmiyorsa sunucu değerine güven
+
+  const last = parseDateKey(String(lastActiveDate).slice(0, 10));
+  if (Number.isNaN(last.getTime())) return streak;
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysSince = Math.round((today.getTime() - last.getTime()) / 86400000);
+  if (daysSince <= 1) return streak;
+
+  if (daysSince === 2) {
+    const history = getActivityHistory(userId);
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const hasWork = (key: string) => (history[key]?.sessions?.length || 0) > 0;
+    if (hasWork(formatDateKey(today)) || hasWork(formatDateKey(yesterday))) return streak;
+  }
+  return 0;
+};
+
+/**
  * Belirli bir ay için (örn. 2026-11) aylık istatistik toplamlarını hesaplar
  */
 export const getMonthlyStats = (
