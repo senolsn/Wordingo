@@ -65,6 +65,11 @@ const ACTIVITY_TYPE_CONFIG: Record<
     icon: '📘',
     badgeClass: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
   },
+  reading: {
+    label: 'Okuma & Dinleme',
+    icon: '📖',
+    badgeClass: 'bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
+  },
   vocabulary: {
     label: 'Özel Set',
     icon: '🌟',

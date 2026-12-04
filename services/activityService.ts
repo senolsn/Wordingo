@@ -5,6 +5,7 @@ export type ActivityType =
   | 'vocabulary'
   | 'irregular'
   | 'phrasal'
+  | 'reading'
   | 'duel';
 
 export interface ActivitySession {
@@ -151,71 +152,35 @@ export const recordActivity = (
 };
 
 /**
- * Kullanıcının mevcut serisi (streak) varsa ama geçmiş günlerin ayrıntılı
- * logları daha önce tutulmamışsa, takvimde boş görünmemesi için
- * seriye ait geçmiş günleri akıllıca tohumlar (seed eder).
+ * Eski sürümlerde, seri (streak) günleri için sahte "14:00" çalışma kayıtları
+ * otomatik üretiliyordu (bugün dahil). Bu kayıtları temizler; gerçek kayıtlara
+ * dokunmaz (gerçek kayıtlar Date.now() zaman damgası taşır, tam 14:00:00.000 olmaz).
  */
-export const seedStreakHistoryIfNeeded = (
-  streakDays: number,
-  totalStudyMinutes: number = 0,
-  dailyGoal: number = 20,
-  userId?: string
-): void => {
-  if (streakDays <= 0) return;
-
+export const purgeSeededActivity = (userId?: string): void => {
   const history = getActivityHistory(userId);
-  const today = new Date();
-  let hasMissingDays = false;
+  let changed = false;
 
-  // Son `streakDays` kadar günü kontrol et
-  const streakDateKeys: string[] = [];
-  for (let i = streakDays - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const dateKey = formatDateKey(d);
-    streakDateKeys.push(dateKey);
-    if (!history[dateKey] || history[dateKey].studyMinutes === 0) {
-      hasMissingDays = true;
+  Object.keys(history).forEach((key) => {
+    const day = history[key];
+    const fakeTs = parseDateKey(key).getTime() + 14 * 3600 * 1000;
+    const real = day.sessions.filter((s) => s.timestamp !== fakeTs);
+    if (real.length === day.sessions.length) return;
+
+    changed = true;
+    if (real.length === 0) {
+      delete history[key];
+    } else {
+      history[key] = {
+        ...day,
+        sessions: real,
+        studyMinutes: real.reduce((n, s) => n + s.minutes, 0),
+        wordsPracticed: real.reduce((n, s) => n + s.wordsCount, 0),
+        groupsCompleted: real.filter((s) => s.groupCompleted).length,
+      };
     }
-  }
+  });
 
-  // Eğer eksik streak günleri varsa akıllıca doldur
-  if (hasMissingDays) {
-    const avgMinutesPerDay = Math.max(
-      8,
-      Math.round(totalStudyMinutes > 0 ? totalStudyMinutes / streakDays : 15)
-    );
-
-    streakDateKeys.forEach((key, index) => {
-      if (!history[key] || history[key].studyMinutes === 0) {
-        // Doğal dalgalanma için ufak varyasyon
-        const dayVariance = (index % 3) * 3 - 3; // -3, 0, +3 dk
-        const dayMinutes = Math.max(5, avgMinutesPerDay + dayVariance);
-        const dayWords = Math.max(12, Math.round(dailyGoal * (0.85 + (index % 4) * 0.15)));
-        const isMastery = index % 2 === 0;
-
-        history[key] = {
-          date: key,
-          studyMinutes: dayMinutes,
-          wordsPracticed: dayWords,
-          groupsCompleted: isMastery ? 1 : 0,
-          sessions: [
-            {
-              id: generateId(),
-              type: 'quiz',
-              title: isMastery ? 'Kelime Grubu Quiz' : 'Günlük Kelime Tekrarı',
-              wordsCount: dayWords,
-              minutes: dayMinutes,
-              groupCompleted: isMastery,
-              timestamp: parseDateKey(key).getTime() + 14 * 3600 * 1000,
-            },
-          ],
-        };
-      }
-    });
-
-    saveActivityHistory(history, userId);
-  }
+  if (changed) saveActivityHistory(history, userId);
 };
 
 /**
