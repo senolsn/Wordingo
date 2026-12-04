@@ -99,6 +99,14 @@ const getSavedPlayerName = (fallbackName?: string): string => {
   return `Oyuncu ${Math.floor(10 + Math.random() * 90)}`;
 };
 
+type DuelMode = 'classic' | 'buzzer';
+type Side = 'host' | 'guest';
+
+// Kapışma modunda soru başına süre ve olası altın gol soru sayısı
+const BUZZER_ROUND_MS = 15000;
+const BUZZER_FEEDBACK_MS = 1400;
+const GOLDEN_GOAL_POOL = 5;
+
 interface QuestionResult {
   question: DuelQuestion;
   selectedOption: string;
@@ -170,6 +178,33 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
   const [rematchRequestedByMe, setRematchRequestedByMe] = useState(false);
   const [rematchOfferFromOpponent, setRematchOfferFromOpponent] = useState(false);
 
+  // Kapışma (ilk bilen puan alır) modu
+  const [duelMode, setDuelMode] = useState<DuelMode>('classic');
+  const [regularCount, setRegularCount] = useState<number>(10);
+  const [roundOutcome, setRoundOutcome] = useState<{ winner: 'me' | 'opp' | null; correct: string } | null>(null);
+  const [meLocked, setMeLocked] = useState(false);
+  const [oppLocked, setOppLocked] = useState(false);
+  const [wentGoldenGoal, setWentGoldenGoal] = useState(false);
+
+  // Kanal olay işleyicileri eski state'i yakalamasın diye güncel değerler ref'lerde tutulur
+  const duelModeRef = useRef<DuelMode>('classic');
+  const regularCountRef = useRef(10);
+  const questionsRef = useRef<DuelQuestion[]>([]);
+  const isHostRef = useRef(false);
+  const scoresRef = useRef<{ host: number; guest: number }>({ host: 0, guest: 0 });
+  const roundRef = useRef<{ index: number; locked: Set<Side>; resolved: boolean }>({
+    index: 0,
+    locked: new Set(),
+    resolved: false
+  });
+  const myPickRef = useRef<string>('');
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const processAnswerRef = useRef<(side: Side, qIndex: number, option: string) => void>(() => {});
+  const applyRoundResultRef = useRef<(payload: any) => void>(() => {});
+  const applyLockRef = useRef<(payload: any) => void>(() => {});
+  const advanceRoundRef = useRef<(payload: any) => void>(() => {});
+  const buzzerAnswerRef = useRef<(option: string) => void>(() => {});
+
   // Channel reference
   const channelRef = useRef<any>(null);
 
@@ -215,56 +250,93 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
     [userGroups, selectedCustomGroupId, validCustomGroups]
   );
 
-  // Generate question deck with 4 choices
+  // Verilen kelimelerden 4 şıklı sorular üretir (çeldiriciler `source` içinden)
+  const makeQuestions = (targetWords: CuratedWord[], source: CuratedWord[]): DuelQuestion[] => {
+    // Backup pool for distractors if source has few items
+    const backupPool = OXFORD_WORDS;
+
+    return targetWords.map((item, idx) => {
+      // Find distinct distractors from source
+      const pool = source.filter((w) => w.id !== item.id && w.tr !== item.tr);
+      let distractors = shuffleArray(pool)
+        .slice(0, 3)
+        .map((w) => w.tr);
+
+      // If source has fewer than 3 distractors, pad from Oxford words
+      if (distractors.length < 3) {
+        const extraPool = backupPool.filter((w) => w.tr !== item.tr && !distractors.includes(w.tr));
+        const extra = shuffleArray(extraPool)
+          .slice(0, 3 - distractors.length)
+          .map((w) => w.tr);
+        distractors = [...distractors, ...extra];
+      }
+
+      while (distractors.length < 3) {
+        distractors.push('Tanımsız Çeviri');
+      }
+
+      const options = shuffleArray([item.tr, ...distractors]);
+
+      return {
+        id: item.id || `dq-${idx}`,
+        word: item.word,
+        tr: item.tr,
+        type: item.type,
+        example: item.example,
+        exampleTr: item.exampleTr,
+        options,
+        correctOption: item.tr
+      };
+    });
+  };
+
+  // Generate question deck with 4 choices.
+  // Kapışma modunda, beraberlik için sona "altın gol" soruları da eklenir
+  // (önce aynı gruptan kullanılmamış kelimeler, yetmezse Oxford 3000'den).
   const buildDuelQuestions = useCallback(
-    (cat: DuelCategory, count: number): { questions: DuelQuestion[]; groupName: string } => {
+    (
+      cat: DuelCategory,
+      count: number,
+      mode: DuelMode = 'classic'
+    ): { questions: DuelQuestion[]; groupName: string; regularCount: number } => {
       const { words: source, name: groupName } = getCategoryWords(cat);
       const targetWords = shuffleArray([...source]).slice(0, Math.min(count, source.length));
+      const regular = makeQuestions(targetWords, source);
 
-      // Backup pool for distractors if source has few items
-      const backupPool = OXFORD_WORDS;
+      if (mode !== 'buzzer') {
+        return { questions: regular, groupName, regularCount: regular.length };
+      }
 
-      const questions = targetWords.map((item, idx) => {
-        // Find distinct distractors from source
-        const pool = source.filter((w) => w.id !== item.id && w.tr !== item.tr);
-        let distractors = shuffleArray(pool)
-          .slice(0, 3)
-          .map((w) => w.tr);
+      const usedWords = new Set(targetWords.map((w) => w.word.toLowerCase()));
+      const usedTr = new Set(targetWords.map((w) => w.tr));
+      const fresh = (w: CuratedWord) => !usedWords.has(w.word.toLowerCase()) && !usedTr.has(w.tr);
+      let extras: CuratedWord[] = shuffleArray<CuratedWord>(source.filter(fresh)).slice(0, GOLDEN_GOAL_POOL);
+      if (extras.length < GOLDEN_GOAL_POOL) {
+        const have = new Set(extras.map((w) => w.word.toLowerCase()));
+        extras = [
+          ...extras,
+          ...shuffleArray<CuratedWord>(OXFORD_WORDS.filter((w) => fresh(w) && !have.has(w.word.toLowerCase()))).slice(
+            0,
+            GOLDEN_GOAL_POOL - extras.length
+          )
+        ];
+      }
 
-        // If source has fewer than 3 distractors, pad from Oxford words
-        if (distractors.length < 3) {
-          const extraPool = backupPool.filter((w) => w.tr !== item.tr && !distractors.includes(w.tr));
-          const extra = shuffleArray(extraPool)
-            .slice(0, 3 - distractors.length)
-            .map((w) => w.tr);
-          distractors = [...distractors, ...extra];
-        }
-
-        while (distractors.length < 3) {
-          distractors.push('Tanımsız Çeviri');
-        }
-
-        const options = shuffleArray([item.tr, ...distractors]);
-
-        return {
-          id: item.id || `dq-${idx}`,
-          word: item.word,
-          tr: item.tr,
-          type: item.type,
-          example: item.example,
-          exampleTr: item.exampleTr,
-          options,
-          correctOption: item.tr
-        };
-      });
-
-      return { questions, groupName };
+      return {
+        questions: [...regular, ...makeQuestions(extras, source)],
+        groupName,
+        regularCount: regular.length
+      };
     },
     [getCategoryWords]
   );
 
   // Clean up channel on unmount or return to select
   const cleanupChannel = useCallback(() => {
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
     if (channelRef.current) {
       try {
         channelRef.current.unsubscribe();
@@ -288,6 +360,7 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
     const formattedCode = code.trim().toUpperCase();
     setActiveRoomCode(formattedCode);
     setIsHost(asHost);
+    isHostRef.current = asHost;
     setOpponent(null);
     setOpponentDisconnected(false);
     setOpponentQuit(false);
@@ -381,7 +454,8 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
                 name: playerName,
                 category: selectedCategory,
                 customGroupName,
-                questionCount
+                questionCount,
+                mode: duelModeRef.current
               }
             });
           }
@@ -393,6 +467,7 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
           if (payload.category) setSelectedCategory(payload.category);
           if (payload.customGroupName) setCustomGroupName(payload.customGroupName);
           if (payload.questionCount) setQuestionCount(payload.questionCount);
+          if (payload.mode) applyMode(payload.mode);
           setOpponent({
             id: payload.id,
             name: payload.name || 'Oda Sahibi',
@@ -406,7 +481,7 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
       // Game start broadcast
       .on('broadcast', { event: 'START_GAME' }, ({ payload }) => {
         if (payload && payload.questions) {
-          setQuestions(payload.questions);
+          applyQuestions(payload.questions, payload.regularCount, payload.mode);
           if (payload.category) setSelectedCategory(payload.category);
           if (payload.customGroupName) setCustomGroupName(payload.customGroupName);
           startCountdown();
@@ -430,6 +505,15 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
           }
         }
       })
+      // Kapışma modu: misafir cevabı oda sahibine iletir, sonucu oda sahibi belirler
+      .on('broadcast', { event: 'BUZZ_ANSWER' }, ({ payload }) => {
+        if (payload && isHostRef.current) {
+          processAnswerRef.current('guest', payload.qIndex, payload.option);
+        }
+      })
+      .on('broadcast', { event: 'ROUND_LOCK' }, ({ payload }) => applyLockRef.current(payload))
+      .on('broadcast', { event: 'ROUND_RESULT' }, ({ payload }) => applyRoundResultRef.current(payload))
+      .on('broadcast', { event: 'NEXT_ROUND' }, ({ payload }) => advanceRoundRef.current(payload))
       // Player quit in-game broadcast
       .on('broadcast', { event: 'PLAYER_QUIT' }, () => {
         setOpponentQuit(true);
@@ -447,7 +531,7 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
       // Rematch accepted
       .on('broadcast', { event: 'REMATCH_ACCEPTED' }, ({ payload }) => {
         if (payload && payload.questions) {
-          setQuestions(payload.questions);
+          applyQuestions(payload.questions, payload.regularCount, payload.mode);
           setRematchOfferFromOpponent(false);
           setRematchRequestedByMe(false);
           startCountdown();
@@ -485,11 +569,12 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
   // Host starts the game
   const handleHostStartGame = () => {
     if (!channelRef.current) return;
-    const { questions: generatedQuestions, groupName } = buildDuelQuestions(
+    const { questions: generatedQuestions, groupName, regularCount: regular } = buildDuelQuestions(
       selectedCategory,
-      questionCount
+      questionCount,
+      duelMode
     );
-    setQuestions(generatedQuestions);
+    applyQuestions(generatedQuestions, regular, duelMode);
     setCustomGroupName(groupName);
 
     channelRef.current.send({
@@ -500,6 +585,8 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
         customGroupName: groupName,
         questionCount,
         questions: generatedQuestions,
+        regularCount: regular,
+        mode: duelMode,
         hostPlayerId: myPlayerId
       }
     });
@@ -507,8 +594,34 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
     startCountdown();
   };
 
+  const applyMode = (mode: DuelMode) => {
+    duelModeRef.current = mode;
+    setDuelMode(mode);
+  };
+
+  // Soru destesini state ve ref'lere birlikte yazar
+  const applyQuestions = (qs: DuelQuestion[], regular?: number, mode?: DuelMode) => {
+    const regularN = regular && regular > 0 ? regular : qs.length;
+    questionsRef.current = qs;
+    regularCountRef.current = regularN;
+    setQuestions(qs);
+    setRegularCount(regularN);
+    applyMode(mode === 'buzzer' ? 'buzzer' : 'classic');
+  };
+
   // Synchronized 3-2-1 countdown
   const startCountdown = () => {
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
+    scoresRef.current = { host: 0, guest: 0 };
+    roundRef.current = { index: 0, locked: new Set(), resolved: false };
+    myPickRef.current = '';
+    setRoundOutcome(null);
+    setMeLocked(false);
+    setOppLocked(false);
+    setWentGoldenGoal(false);
     setStage('countdown');
     setCountdownNum(3);
     setMyScore(0);
@@ -538,6 +651,11 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
   const handleSelectOption = useCallback(
     (option: string) => {
       if (isAnsweringLocked || stage !== 'playing' || !questions[currentIndex]) return;
+
+      if (duelModeRef.current === 'buzzer') {
+        buzzerAnswerRef.current(option);
+        return;
+      }
 
       setIsAnsweringLocked(true);
       setSelectedAnswer(option);
@@ -612,6 +730,145 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
     ]
   );
 
+  // ==========================================
+  // KAPIŞMA MODU (ilk bilen puanı alır) — oda sahibi hakemdir
+  // ==========================================
+  const sendBroadcast = (event: string, payload: any) => {
+    channelRef.current?.send({ type: 'broadcast', event, payload });
+  };
+
+  // Oyuncu şık seçti
+  const buzzerAnswer = (option: string) => {
+    if (roundOutcome || meLocked) return;
+    myPickRef.current = option;
+    setSelectedAnswer(option);
+    setIsAnsweringLocked(true);
+
+    if (isHostRef.current) {
+      processAnswerRef.current('host', currentIndex, option);
+    } else {
+      sendBroadcast('BUZZ_ANSWER', { qIndex: currentIndex, option });
+    }
+  };
+  buzzerAnswerRef.current = buzzerAnswer;
+
+  // Sadece oda sahibinde çalışır: cevabı değerlendirir
+  const processAnswer = (side: Side, qIndex: number, option: string) => {
+    const round = roundRef.current;
+    const q = questionsRef.current[qIndex];
+    if (!q || round.index !== qIndex || round.resolved || round.locked.has(side)) return;
+
+    if (option === q.correctOption) {
+      resolveRound(side);
+      return;
+    }
+
+    round.locked.add(side);
+    if (round.locked.size >= 2) {
+      resolveRound(null);
+      return;
+    }
+    sendBroadcast('ROUND_LOCK', { qIndex, side });
+    applyLock({ qIndex, side });
+  };
+  processAnswerRef.current = processAnswer;
+
+  // Turu bitirir, puanı yazar ve herkese duyurur
+  const resolveRound = (winner: Side | null) => {
+    const round = roundRef.current;
+    if (round.resolved) return;
+    round.resolved = true;
+
+    if (winner) scoresRef.current[winner] += 1;
+    const { host, guest } = scoresRef.current;
+    const next = round.index + 1;
+    const total = questionsRef.current.length;
+    // Normal turlar bitti ve skor eşit değilse (veya altın gol soruları da tükendiyse) maç biter
+    const gameOver = next >= regularCountRef.current && (host !== guest || next >= total);
+
+    const payload = {
+      qIndex: round.index,
+      winner,
+      host,
+      guest,
+      correct: questionsRef.current[round.index]?.correctOption || '',
+      gameOver
+    };
+    sendBroadcast('ROUND_RESULT', payload);
+    applyRoundResult(payload);
+
+    // Geri bildirim süresi bitince herkes aynı anda sonraki tura geçer
+    feedbackTimerRef.current = setTimeout(() => {
+      feedbackTimerRef.current = null;
+      const nextPayload = { qIndex: next, gameOver };
+      if (!gameOver) {
+        roundRef.current = { index: next, locked: new Set(), resolved: false };
+      }
+      sendBroadcast('NEXT_ROUND', nextPayload);
+      advanceRound(nextPayload);
+    }, BUZZER_FEEDBACK_MS);
+  };
+
+  // Rakip veya ben yanlış cevapladık (tur henüz bitmedi)
+  const applyLock = (payload: { qIndex: number; side: Side }) => {
+    if (!payload) return;
+    const mine: Side = isHostRef.current ? 'host' : 'guest';
+    if (payload.side === mine) setMeLocked(true);
+    else setOppLocked(true);
+  };
+  applyLockRef.current = applyLock;
+
+  // Tur sonucu: puanlar, doğru cevap ve özet kaydı
+  const applyRoundResult = (payload: any) => {
+    if (!payload) return;
+    const mine: Side = isHostRef.current ? 'host' : 'guest';
+    const other: Side = mine === 'host' ? 'guest' : 'host';
+    const winner: 'me' | 'opp' | null = payload.winner === mine ? 'me' : payload.winner === other ? 'opp' : null;
+    const q = questionsRef.current[payload.qIndex];
+
+    setMyScore(payload[mine]);
+    setOpponent((prev) => (prev ? { ...prev, score: payload[other] } : prev));
+    setRoundOutcome({ winner, correct: payload.correct });
+    setIsAnsweringLocked(true);
+    if (payload.qIndex >= regularCountRef.current) setWentGoldenGoal(true);
+
+    if (q) {
+      setUserHistory((prev) => [
+        ...prev,
+        { question: q, selectedOption: myPickRef.current || 'Cevap vermedin', isCorrect: winner === 'me' }
+      ]);
+    }
+  };
+  applyRoundResultRef.current = applyRoundResult;
+
+  // Sonraki tura geç ya da maçı bitir
+  const advanceRound = (payload: { qIndex: number; gameOver: boolean }) => {
+    if (!payload) return;
+    myPickRef.current = '';
+    setRoundOutcome(null);
+    setMeLocked(false);
+    setOppLocked(false);
+    setSelectedAnswer(null);
+    setIsAnsweringLocked(false);
+    if (payload.gameOver) {
+      setOpponent((prev) => (prev ? { ...prev, isFinished: true } : prev));
+      setStage('finished');
+    } else {
+      setCurrentIndex(payload.qIndex);
+    }
+  };
+  advanceRoundRef.current = advanceRound;
+
+  // Oda sahibi: kimse bilmezse tur süre dolunca biter
+  useEffect(() => {
+    if (duelMode !== 'buzzer' || !isHost || stage !== 'playing' || roundOutcome) return;
+    const timer = setTimeout(() => {
+      if (roundRef.current.index === currentIndex) resolveRound(null);
+    }, BUZZER_ROUND_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [duelMode, isHost, stage, currentIndex, roundOutcome]);
+
   // DESKTOP KEYBOARD ACCELERATORS (1, 2, 3, 4 for options & Escape for exit)
   useEffect(() => {
     if (stage !== 'playing' || isAnsweringLocked) return;
@@ -679,16 +936,22 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
   // Accept Rematch
   const handleAcceptRematch = () => {
     if (!channelRef.current) return;
-    const { questions: freshQuestions } = buildDuelQuestions(selectedCategory, questionCount);
+    const { questions: freshQuestions, regularCount: regular } = buildDuelQuestions(
+      selectedCategory,
+      questionCount,
+      duelMode
+    );
     channelRef.current.send({
       type: 'broadcast',
       event: 'REMATCH_ACCEPTED',
       payload: {
         questions: freshQuestions,
+        regularCount: regular,
+        mode: duelMode,
         category: selectedCategory
       }
     });
-    setQuestions(freshQuestions);
+    applyQuestions(freshQuestions, regular, duelMode);
     setRematchOfferFromOpponent(false);
     setRematchRequestedByMe(false);
     startCountdown();
@@ -1154,6 +1417,45 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
                   </button>
                 </div>
 
+                {/* Oyun Modu */}
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                    Oyun Modu
+                  </label>
+                  <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Oyun modu">
+                    {([
+                      { id: 'classic', title: 'Klasik', desc: 'Herkes kendi hızında çözer, en çok doğru kazanır' },
+                      { id: 'buzzer', title: 'Kapışma', desc: 'Aynı kelime ikinize çıkar, ilk doğru bilen puanı alır' }
+                    ] as { id: DuelMode; title: string; desc: string }[]).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={duelMode === m.id}
+                        onClick={() => applyMode(m.id)}
+                        className={`p-3 rounded-xl border text-left transition-all min-h-[52px] ${
+                          duelMode === m.id
+                            ? 'border-blue-600 bg-blue-600 text-white shadow-md shadow-blue-500/25'
+                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5 text-xs sm:text-sm font-black">
+                          {m.id === 'buzzer' && <Zap size={14} />}
+                          {m.title}
+                        </span>
+                        <span className={`block text-[11px] mt-0.5 ${duelMode === m.id ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'}`}>
+                          {m.desc}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {duelMode === 'buzzer' && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
+                      Yanlış cevap veren o tur için elenir. Seri bittiğinde skor eşitse "altın gol" soruları gelir; ilk puanı alan maçı kazanır.
+                    </p>
+                  )}
+                </div>
+
                 {/* Soru Sayısı Seçimi */}
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
@@ -1313,7 +1615,7 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
                 </span>
               </div>
               <span className="text-[11px] text-slate-400">
-                {questionCount} Soru • 4 Şıklı Canlı Kapışma
+                {questionCount} Soru • {duelMode === 'buzzer' ? 'İlk Bilen Puanı Alır' : '4 Şıklı Canlı Kapışma'}
               </span>
             </div>
           </div>
@@ -1577,7 +1879,11 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
                 VS
               </span>
               <div className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-1">
-                {currentIndex + 1} / {questions.length}
+                {duelMode === 'buzzer'
+                  ? currentIndex >= regularCount
+                    ? '⚡ ALTIN GOL'
+                    : `${currentIndex + 1} / ${regularCount}`
+                  : `${currentIndex + 1} / ${questions.length}`}
               </div>
             </div>
 
@@ -1598,6 +1904,16 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
           </div>
 
           {/* DUAL RACE PROGRESS BARS */}
+          {duelMode === 'buzzer' ? (
+            <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+              <div className="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-blue-600 rounded-full transition-all duration-300"
+                  style={{ width: `${(Math.min(currentIndex + 1, regularCount) / regularCount) * 100}%` }}
+                />
+              </div>
+            </div>
+          ) : (
           <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
             {/* My progress */}
             <div className="flex items-center gap-2">
@@ -1622,6 +1938,7 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
               </div>
             </div>
           </div>
+          )}
         </div>
 
         {/* QUESTION CARD */}
@@ -1659,6 +1976,38 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
               )}
             </div>
 
+            {duelMode === 'buzzer' && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`px-4 py-2.5 rounded-2xl text-xs font-bold text-center border ${
+                  roundOutcome
+                    ? roundOutcome.winner === 'me'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                      : roundOutcome.winner === 'opp'
+                      ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300'
+                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    : 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900/50 text-blue-700 dark:text-blue-300'
+                }`}
+              >
+                {roundOutcome
+                  ? roundOutcome.winner === 'me'
+                    ? 'Önce sen bildin! +1 puan'
+                    : roundOutcome.winner === 'opp'
+                    ? `${opponent?.name || 'Rakip'} önce bildi`
+                    : 'Kimse bilemedi, puan yok'
+                  : meLocked
+                  ? 'Yanlış! Bu tur elendin, rakibin cevabı bekleniyor…'
+                  : oppLocked
+                  ? 'Rakip yanlış yaptı, şans sende! Hemen cevapla'
+                  : selectedAnswer
+                  ? 'Cevabın gönderildi…'
+                  : currentIndex >= regularCount
+                  ? 'Altın gol! İlk bilen maçı kazanır'
+                  : 'İlk bilen puanı alır!'}
+              </div>
+            )}
+
             {/* 4 TURKISH OPTIONS WITH 1-4 KEYBOARD SHORTCUT BADGES */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {currentQ.options.map((opt, idx) => {
@@ -1668,7 +2017,18 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
                 let btnStyle =
                   'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-blue-400 dark:hover:border-blue-500';
 
-                if (selectedAnswer !== null) {
+                const buzzerRevealed = duelMode === 'buzzer' ? roundOutcome !== null : true;
+
+                if (duelMode === 'buzzer' && !buzzerRevealed) {
+                  // Tur bitene kadar doğru cevap gösterilmez (rakip hâlâ cevaplayabilir)
+                  if (isSelected) {
+                    btnStyle = meLocked
+                      ? 'bg-rose-500/15 border-rose-500 text-rose-600 dark:text-rose-400 font-bold'
+                      : 'bg-blue-500/10 border-blue-500 text-blue-700 dark:text-blue-300 font-bold';
+                  } else if (selectedAnswer !== null || meLocked) {
+                    btnStyle = 'opacity-40 border-slate-200 dark:border-slate-800';
+                  }
+                } else if (selectedAnswer !== null || (duelMode === 'buzzer' && roundOutcome)) {
                   if (isCorrectAnswer) {
                     btnStyle =
                       'bg-emerald-500/15 border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold';
@@ -1693,7 +2053,7 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
                       <span className="truncate">{opt}</span>
                     </div>
 
-                    {selectedAnswer !== null && (
+                    {(selectedAnswer !== null || (duelMode === 'buzzer' && roundOutcome !== null)) && buzzerRevealed && (
                       <span className="shrink-0">
                         {isCorrectAnswer ? (
                           <CheckCircle2 size={18} className="text-emerald-500" />
@@ -1717,6 +2077,7 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
   // ==========================================
   if (stage === 'finished') {
     const oppScore = opponent?.score || 0;
+    const shownTotal = duelMode === 'buzzer' ? userHistory.length : questions.length;
     const oppTimeSec = opponentFinishedTimeMs ? (opponentFinishedTimeMs / 1000).toFixed(1) : '-';
     const myTimeSec = myElapsedTimeMs ? (myElapsedTimeMs / 1000).toFixed(1) : '-';
 
@@ -1770,9 +2131,15 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
             {opponentQuit
               ? 'Rakip oyundan ayrıldığı için düelloyu hükmen galibiyetle tamamladın.'
               : duelResult === 'win'
-              ? 'Muazzam bir performans! Kelime düellosunda rakibini geride bıraktın.'
+              ? duelMode === 'buzzer' && wentGoldenGoal
+                ? 'Altın golü sen attın! Berabere biten maçı son kelimede kazandın.'
+                : 'Muazzam bir performans! Kelime düellosunda rakibini geride bıraktın.'
               : duelResult === 'lose'
-              ? 'Çok yakındı! Yanlış yaptığın kelimeleri havuzuna ekleyip tekrar çalışabilirsin.'
+              ? duelMode === 'buzzer' && wentGoldenGoal
+                ? 'Altın gol rakibin oldu! Bilemediğin kelimeleri havuzuna ekleyip tekrar çalışabilirsin.'
+                : 'Çok yakındı! Yanlış yaptığın kelimeleri havuzuna ekleyip tekrar çalışabilirsin.'
+              : duelMode === 'buzzer' && wentGoldenGoal
+              ? 'Altın gol sorularında da kimse üstünlük kuramadı. Kıran kırana bir maç oldu!'
               : 'İki taraf da eşit sayıda kelime bildi. Kıran kırana bir maç oldu!'}
           </p>
         </div>
@@ -1819,11 +2186,11 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
               Sen ({playerName})
             </span>
             <div className="text-2xl font-black text-slate-900 dark:text-white">
-              {myScore} <span className="text-xs text-slate-400 font-normal">/ {questions.length}</span>
+              {myScore} <span className="text-xs text-slate-400 font-normal">/ {shownTotal}</span>
             </div>
             <div className="text-[11px] text-slate-500 mt-2 space-y-0.5">
-              <div>Başarı: <strong>%{Math.round((myScore / (questions.length || 1)) * 100)}</strong></div>
-              <div>Süre: <strong>{myTimeSec} sn</strong></div>
+              <div>Başarı: <strong>%{Math.round((myScore / (shownTotal || 1)) * 100)}</strong></div>
+              {duelMode !== 'buzzer' && <div>Süre: <strong>{myTimeSec} sn</strong></div>}
             </div>
           </div>
 
@@ -1833,11 +2200,11 @@ export const DuelPractice: React.FC<DuelPracticeProps> = ({
               Rakip ({opponent?.name || 'Rakip'})
             </span>
             <div className="text-2xl font-black text-slate-900 dark:text-white">
-              {oppScore} <span className="text-xs text-slate-400 font-normal">/ {questions.length}</span>
+              {oppScore} <span className="text-xs text-slate-400 font-normal">/ {shownTotal}</span>
             </div>
             <div className="text-[11px] text-slate-500 mt-2 space-y-0.5">
-              <div>Başarı: <strong>%{Math.round((oppScore / (questions.length || 1)) * 100)}</strong></div>
-              <div>Süre: <strong>{oppTimeSec} sn</strong></div>
+              <div>Başarı: <strong>%{Math.round((oppScore / (shownTotal || 1)) * 100)}</strong></div>
+              {duelMode !== 'buzzer' && <div>Süre: <strong>{oppTimeSec} sn</strong></div>}
             </div>
           </div>
         </div>
