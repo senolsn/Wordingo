@@ -290,7 +290,7 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
               value={customTopic}
               onChange={(e) => setCustomTopic(e.target.value)}
               maxLength={60}
-              placeholder="Veya kendi konunu yaz (örn. Uzay yolculuğu)"
+              placeholder="Kendi konunu yaz (örn. Uzay)"
               aria-label="Özel konu"
               className="mt-3 w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
             />
@@ -495,11 +495,11 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
               <Headphones size={13} className="text-slate-400" />
               <span className="text-[11px] text-slate-500 tabular-nums mr-1">{currentSentence + 1}/{sentences.length}</span>
               {RATE_LABELS.map((label, i) => (
-                <button key={label} aria-pressed={rateIdx === i} onClick={() => changeRate(i)} className={`min-h-[36px] px-2.5 rounded-lg text-[11px] font-bold ${rateIdx === i ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>{label}</button>
+                <button key={label} aria-pressed={rateIdx === i} onClick={() => changeRate(i)} className={`min-h-[44px] px-3 rounded-lg text-[11px] font-bold ${rateIdx === i ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>{label}</button>
               ))}
               <span className="w-px h-4 bg-slate-300 dark:bg-slate-700 mx-1" />
               {(['en-US', 'en-GB'] as TTSAccent[]).map((a) => (
-                <button key={a} aria-pressed={accent === a} onClick={() => changeAccent(a)} className={`min-h-[36px] px-2.5 rounded-lg text-[11px] font-bold ${accent === a ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>{a === 'en-US' ? 'US' : 'UK'}</button>
+                <button key={a} aria-pressed={accent === a} onClick={() => changeAccent(a)} className={`min-h-[44px] px-3 rounded-lg text-[11px] font-bold ${accent === a ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>{a === 'en-US' ? 'US' : 'UK'}</button>
               ))}
             </div>
           </div>
