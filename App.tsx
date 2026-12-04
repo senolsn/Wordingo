@@ -10,6 +10,8 @@ import { CuratedVocabularyPractice } from './components/CuratedVocabularyPractic
 import { DuelPractice } from './components/DuelPractice';
 import GrammarPractice from './components/GrammarPractice';
 import ReadingPractice from './components/ReadingPractice';
+import { A1_WORDS } from './data/a1Words';
+import { A2_WORDS } from './data/a2Words';
 import { OXFORD_WORDS } from './data/oxfordWords';
 import { YDS_WORDS } from './data/ydsWords';
 import { BUSINESS_WORDS } from './data/businessWords';
@@ -842,6 +844,8 @@ const App: React.FC = () => {
         view !== ViewState.TRAVEL_WORDS &&
         view !== ViewState.DAILY_WORDS &&
         view !== ViewState.TECH_WORDS &&
+        view !== ViewState.A1_WORDS &&
+        view !== ViewState.A2_WORDS &&
         view !== ViewState.GRAMMAR &&
         view !== ViewState.READING && (
         <header className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 sticky top-0 z-30 safe-area-inset-top transition-colors">
@@ -1339,7 +1343,7 @@ const App: React.FC = () => {
                       </p>
                     </div>
                     <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                      5 Modül
+                      10 Modül
                     </span>
                   </div>
 
@@ -1417,6 +1421,84 @@ const App: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-emerald-600 group-hover:text-white text-[11px] font-semibold transition-all">
+                        <span>Çalış</span>
+                        <ChevronRight size={13} />
+                      </div>
+                    </div>
+
+                    {/* A1 Başlangıç Hub Card */}
+                    <div
+                      onClick={() => setView(ViewState.A1_WORDS)}
+                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-sky-400 dark:hover:border-sky-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setView(ViewState.A1_WORDS);
+                        }
+                      }}
+                      aria-label="A1 başlangıç seviyesi kelimeler çalışmasına git"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 border border-sky-200/60 dark:border-sky-800/60 group-hover:scale-105 transition-transform">
+                          <BookOpen size={18} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                              A1 Başlangıç
+                            </h4>
+                            <span className="px-1.5 py-0.2 rounded-full bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-400 text-[10px] font-bold border border-sky-200/50 dark:border-sky-900/40">
+                              80
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                            Aile, yiyecek, günlük fiiller
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-sky-600 group-hover:text-white text-[11px] font-semibold transition-all">
+                        <span>Çalış</span>
+                        <ChevronRight size={13} />
+                      </div>
+                    </div>
+
+                    {/* A2 Temel Hub Card */}
+                    <div
+                      onClick={() => setView(ViewState.A2_WORDS)}
+                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-violet-400 dark:hover:border-violet-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setView(ViewState.A2_WORDS);
+                        }
+                      }}
+                      aria-label="A2 temel seviye kelimeler çalışmasına git"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0 border border-violet-200/60 dark:border-violet-800/60 group-hover:scale-105 transition-transform">
+                          <GraduationCap size={18} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
+                              A2 Temel
+                            </h4>
+                            <span className="px-1.5 py-0.2 rounded-full bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-400 text-[10px] font-bold border border-violet-200/50 dark:border-violet-900/40">
+                              80
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                            Seyahat, sağlık, alışveriş, iş
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-violet-600 group-hover:text-white text-[11px] font-semibold transition-all">
                         <span>Çalış</span>
                         <ChevronRight size={13} />
                       </div>
@@ -1698,6 +1780,30 @@ const App: React.FC = () => {
             {view === ViewState.PHRASAL_VERBS && (
               <PhrasalVerbsPractice
                 onExit={() => setView(ViewState.DASHBOARD)}
+              />
+            )}
+
+            {view === ViewState.A1_WORDS && (
+              <CuratedVocabularyPractice
+                title="A1 Başlangıç"
+                subtitle="Aile, Yiyecek ve Günlük Temel Kelimeler"
+                badgeText="A1"
+                storageKey="wordingo-learned-a1"
+                words={A1_WORDS}
+                onExit={() => setView(ViewState.DASHBOARD)}
+                onRecordStudyTime={handleRecordStudyTime}
+              />
+            )}
+
+            {view === ViewState.A2_WORDS && (
+              <CuratedVocabularyPractice
+                title="A2 Temel"
+                subtitle="Seyahat, Sağlık, Alışveriş ve İş Kelimeleri"
+                badgeText="A2"
+                storageKey="wordingo-learned-a2"
+                words={A2_WORDS}
+                onExit={() => setView(ViewState.DASHBOARD)}
+                onRecordStudyTime={handleRecordStudyTime}
               />
             )}
 
