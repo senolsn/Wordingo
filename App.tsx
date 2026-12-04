@@ -1782,6 +1782,7 @@ const App: React.FC = () => {
 
             {view === ViewState.READING && (
               <ReadingPractice
+                userId={session?.user?.id}
                 onExit={() => setView(ViewState.DASHBOARD)}
                 onRecordStudyTime={handleRecordStudyTime}
               />

@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   ArrowLeft, Loader2, AlertCircle, Volume2, Play, Pause, Square, SkipBack, SkipForward,
-  Eye, EyeOff, BookOpen, Headphones, Check, X, RotateCcw, Sparkles,
+  Eye, EyeOff, BookOpen, Headphones, Check, X, RotateCcw, Sparkles, Bookmark, BookmarkCheck, Trash2,
 } from 'lucide-react';
 import { ReadingStory } from '../types';
 import { generateReadingStory, ReadingLength } from '../services/geminiService';
+import { getSavedStories, saveStory, deleteSavedStory, findSavedStory, SavedStory } from '../services/savedStoriesService';
 import { speakEnglish, stopSpeaking, getStoredAccent, setStoredAccent, TTSAccent } from '../services/ttsService';
 
 interface ReadingPracticeProps {
   onExit: () => void;
   onRecordStudyTime?: (minutes: number, details?: any) => void;
+  userId?: string;
 }
 
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -44,7 +46,7 @@ const controlBtn =
 const splitSentences = (text: string): string[] =>
   (text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) || [text]).map((s) => s.trim()).filter(Boolean);
 
-const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudyTime }) => {
+const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudyTime, userId }) => {
   const [phase, setPhase] = useState<Phase>('setup');
   const [level, setLevel] = useState('B1');
   const [topic, setTopic] = useState(TOPICS[0]);
@@ -53,6 +55,8 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
   const [error, setError] = useState<string | null>(null);
 
   const [story, setStory] = useState<ReadingStory | null>(null);
+  const [savedStories, setSavedStories] = useState<SavedStory[]>(() => getSavedStories(userId));
+  const isSaved = !!story && savedStories.some((s) => s.story.title === story.title && s.story.paragraphs[0] === story.paragraphs[0]);
   const [tab, setTab] = useState<'read' | 'quiz'>('read');
   const [showText, setShowText] = useState(true);
   const [accent, setAccent] = useState<TTSAccent>(getStoredAccent());
@@ -168,6 +172,23 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
 
   const finalTopic = customTopic.trim() || topic;
 
+  const startStory = (result: ReadingStory) => {
+    setStory(result);
+    setTab('read');
+    setShowText(true);
+    setQuizAnswers({});
+    setCurrentSentence(0);
+    setRecorded(false);
+    startTimeRef.current = Date.now();
+    setPhase('reading');
+  };
+
+  const toggleSave = () => {
+    if (!story) return;
+    const existing = findSavedStory(story, userId);
+    setSavedStories(existing ? deleteSavedStory(existing.id, userId) : saveStory(story, userId));
+  };
+
   const generate = async () => {
     const requestId = ++requestRef.current;
     setError(null);
@@ -175,14 +196,7 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
     try {
       const result = await generateReadingStory(finalTopic, level, length);
       if (requestId !== requestRef.current) return;
-      setStory(result);
-      setTab('read');
-      setShowText(true);
-      setQuizAnswers({});
-      setCurrentSentence(0);
-      setRecorded(false);
-      startTimeRef.current = Date.now();
-      setPhase('reading');
+      startStory(result);
     } catch (err) {
       if (requestId !== requestRef.current) return;
       console.error('Failed to generate reading story', err);
@@ -294,7 +308,30 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
           <button onClick={generate} className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3.5 rounded-2xl transition-all active:scale-98 text-xs flex items-center justify-center gap-2">
             <Sparkles size={16} /> Hikaye Oluştur
           </button>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">Her hikaye 1 yapay zeka isteği kullanır.</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">Her hikaye 1 yapay zeka isteği kullanır. Kaydedilen hikayeler istek harcamaz.</p>
+
+          {savedStories.length > 0 && (
+            <section aria-labelledby="saved-h" className="space-y-2">
+              <h2 id="saved-h" className="text-sm font-bold">Kaydedilen Hikayeler ({savedStories.length})</h2>
+              <ul className="space-y-2">
+                {savedStories.map((s) => (
+                  <li key={s.id} className="flex items-center gap-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <button onClick={() => startStory(s.story)} className="flex-1 min-w-0 min-h-[48px] px-3 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded-xl">
+                      <span className="block text-sm font-bold truncate">{s.story.title}</span>
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">{s.story.level} · {s.story.topic}</span>
+                    </button>
+                    <button
+                      onClick={() => { if (window.confirm('Bu hikaye silinsin mi?')) setSavedStories(deleteSavedStory(s.id, userId)); }}
+                      aria-label={`${s.story.title} hikayesini sil`}
+                      className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </div>
     );
@@ -326,6 +363,14 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">{story.level}</span>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">{story.topic}</span>
           {story.titleTr && <span className="text-[11px] text-slate-400">· {story.titleTr}</span>}
+          <button
+            onClick={toggleSave}
+            aria-pressed={isSaved}
+            className={`ml-auto min-h-[44px] px-3 rounded-xl text-[11px] font-bold flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${isSaved ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}`}
+          >
+            {isSaved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+            {isSaved ? 'Kaydedildi' : 'Kaydet'}
+          </button>
         </div>
 
         <div role="tablist" className="grid grid-cols-2 gap-2">
