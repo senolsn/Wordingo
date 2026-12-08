@@ -1,5 +1,6 @@
-import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { WordGroup, Word } from '../types';
+import React, { useState, useRef, useMemo } from 'react';
+import { WordGroup, Word, ViewState } from '../types';
+import ReadySets from './ReadySets';
 import {
   Plus,
   Upload,
@@ -28,25 +29,15 @@ interface WordGroupManagerProps {
   onStartFlashcard: (group: WordGroup) => void;
   onStartMistakesQuiz?: () => void;
   totalMistakes?: number;
-  isAddDeckOpen?: boolean;
-  onCloseAddDeck?: () => void;
+  tab: 'mine' | 'ready';
+  onTabChange: (tab: 'mine' | 'ready') => void;
+  onOpenSet: (view: ViewState) => void;
 }
 
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
-const getLevelBadgeStyle = (level?: string) => {
-  const l = (level || '').toUpperCase();
-  if (l.includes('A1') || l.includes('A2')) {
-    return 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/50';
-  }
-  if (l.includes('B1') || l.includes('B2')) {
-    return 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/50';
-  }
-  if (l.includes('C1') || l.includes('C2')) {
-    return 'bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 border border-purple-200/60 dark:border-purple-800/50';
-  }
-  return 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/50';
-};
+// Kart zeminleri sırayla döner; sınıflar Tailwind görsün diye tam yazılır
+const CARD_COLORS = ['bg-blue-600', 'bg-teal-600', 'bg-violet-600', 'bg-blue-900'];
 
 const WordGroupManager: React.FC<WordGroupManagerProps> = ({
   groups,
@@ -57,8 +48,9 @@ const WordGroupManager: React.FC<WordGroupManagerProps> = ({
   onStartFlashcard,
   onStartMistakesQuiz,
   totalMistakes = 0,
-  isAddDeckOpen = false,
-  onCloseAddDeck
+  tab,
+  onTabChange,
+  onOpenSet
 }) => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showAIModal, setShowAIModal] = useState(false);
@@ -73,19 +65,6 @@ const WordGroupManager: React.FC<WordGroupManagerProps> = ({
   const [aiCount, setAiCount] = useState(10);
   const [aiError, setAiError] = useState<string | null>(null);
 
-  // Mobile action sheet
-  const [showActionSheet, setShowActionSheet] = useState(false);
-
-  useEffect(() => {
-    if (isAddDeckOpen) {
-      setShowActionSheet(true);
-    }
-  }, [isAddDeckOpen]);
-
-  const handleCloseActionSheet = () => {
-    setShowActionSheet(false);
-    onCloseAddDeck?.();
-  };
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleManualCreate = () => {
@@ -151,7 +130,6 @@ const WordGroupManager: React.FC<WordGroupManagerProps> = ({
     };
     reader.readAsText(file);
     if (fileInputRef.current) fileInputRef.current.value = '';
-    setShowActionSheet(false);
   };
 
   const handleAIGenerate = async () => {
@@ -177,21 +155,6 @@ const WordGroupManager: React.FC<WordGroupManagerProps> = ({
     } finally {
       setIsGenerating(false);
     }
-  };
-
-  const openManualModal = () => {
-    handleCloseActionSheet();
-    setTimeout(() => setShowCreateModal(true), 100);
-  };
-
-  const openAIModal = () => {
-    handleCloseActionSheet();
-    setTimeout(() => setShowAIModal(true), 100);
-  };
-
-  const triggerFileUpload = () => {
-    handleCloseActionSheet();
-    fileInputRef.current?.click();
   };
 
   // Filtered groups
@@ -226,11 +189,39 @@ const WordGroupManager: React.FC<WordGroupManagerProps> = ({
 
   return (
     <div className="min-h-screen pb-mobile-nav">
+      {/* Gruplarım / Hazır Setler sekmeleri */}
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-200/70 dark:bg-slate-800" role="tablist">
+          {([['mine', 'Gruplarım'], ['ready', 'Hazır Setler']] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => onTabChange(key)}
+              className={`min-h-[40px] rounded-full font-display text-sm font-extrabold transition-colors ${
+                tab === key
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === 'ready' ? (
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-4">
+          <ReadySets onOpen={onOpenSet} />
+        </div>
+      ) : (
+      <>
       {/* Top Search & Filter Bar */}
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-2">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-3 pb-2">
         {/* Search Input */}
         <div className="relative mb-3.5">
-          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
             <Search size={17} />
           </div>
           <input
@@ -238,7 +229,7 @@ const WordGroupManager: React.FC<WordGroupManagerProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Kelime grubu veya kelime arayın..."
-            className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition-all shadow-sm"
+            className="w-full pl-11 pr-10 min-h-[44px] rounded-full bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 shadow-sm dark:shadow-none"
           />
           {searchQuery && (
             <button
@@ -251,66 +242,37 @@ const WordGroupManager: React.FC<WordGroupManagerProps> = ({
         </div>
 
         {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
-          <button
-            onClick={() => setSelectedFilter('all')}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${
-              selectedFilter === 'all'
-                ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200/70 dark:border-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            Tümü ({groups.length})
-          </button>
-          <button
-            onClick={() => setSelectedFilter('A1-A2')}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${
-              selectedFilter === 'A1-A2'
-                ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200/70 dark:border-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            A1 - A2
-          </button>
-          <button
-            onClick={() => setSelectedFilter('B1-B2')}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${
-              selectedFilter === 'B1-B2'
-                ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200/70 dark:border-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            B1 - B2
-          </button>
-          <button
-            onClick={() => setSelectedFilter('C1-C2')}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${
-              selectedFilter === 'C1-C2'
-                ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200/70 dark:border-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            C1 - C2
-          </button>
-          <button
-            onClick={() => setSelectedFilter('ai')}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 flex items-center gap-1 ${
-              selectedFilter === 'ai'
-                ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200/70 dark:border-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            <Sparkles size={11} />
-            AI Grup
-          </button>
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
+          {([
+            ['all', `Tümü (${groups.length})`],
+            ['A1-A2', 'A1 - A2'],
+            ['B1-B2', 'B1 - B2'],
+            ['C1-C2', 'C1 - C2'],
+            ['ai', 'AI Grup'],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSelectedFilter(key)}
+              aria-pressed={selectedFilter === key}
+              className={`min-h-[36px] px-3.5 rounded-full text-[13px] font-semibold shrink-0 flex items-center gap-1.5 transition-colors ${
+                selectedFilter === key
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {key === 'ai' && <Sparkles size={13} />}
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Main Content Area */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6 pt-2">
-        {/* Desktop Quick Header */}
-        <div className="hidden sm:flex items-center justify-between">
-          <div>
+        {/* Başlık ve kelime grubu ekleme butonları */}
+        <div className="flex items-center justify-between">
+          <div className="hidden sm:block">
             <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
               Kelime Grupları
             </h1>
@@ -319,28 +281,23 @@ const WordGroupManager: React.FC<WordGroupManagerProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-3.5 py-2 rounded-xl hover:bg-slate-50 text-xs font-medium transition-colors shadow-sm"
-            >
-              <Plus size={15} />
-              Manuel Ekle
-            </button>
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-3.5 py-2 rounded-xl hover:bg-slate-50 text-xs font-medium transition-colors shadow-sm"
-            >
-              <Upload size={15} />
-              Excel Yükle
-            </button>
-            <button
-              onClick={() => setShowAIModal(true)}
-              className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors shadow-sm"
-            >
-              <Wand2 size={15} />
-              AI ile Üret
-            </button>
+          <div className="grid grid-cols-3 gap-2.5 w-full sm:flex sm:w-auto sm:items-center">
+            {[
+              { label: 'Manuel Ekle', Icon: Plus, color: 'bg-teal-600', onClick: () => setShowCreateModal(true) },
+              { label: 'Excel Yükle', Icon: Upload, color: 'bg-violet-600', onClick: () => fileInputRef.current?.click() },
+              { label: 'AI ile Üret', Icon: Wand2, color: 'bg-blue-600', onClick: () => setShowAIModal(true) },
+            ].map(({ label, Icon, color, onClick }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={onClick}
+                className={`relative overflow-hidden flex flex-col sm:flex-row items-center justify-center gap-2 min-h-[68px] sm:min-h-[40px] px-3 sm:px-4 rounded-2xl sm:rounded-full text-white text-xs sm:text-[13px] font-bold active:scale-95 transition-transform ${color}`}
+              >
+                <span aria-hidden="true" className="sm:hidden absolute -right-5 -bottom-6 w-16 h-16 rounded-full bg-white/10" />
+                <Icon size={16} />
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -372,194 +329,94 @@ const WordGroupManager: React.FC<WordGroupManagerProps> = ({
               </button>
             </div>
           ) : (
-            <div className="space-y-2.5">
-              {filteredGroups.map((group) => (
-                <div
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {filteredGroups.map((group, index) => (
+                <article
                   key={group.id}
-                  className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-sm hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 group"
+                  className={`relative overflow-hidden rounded-3xl p-3.5 flex flex-col gap-3 text-white ${CARD_COLORS[index % CARD_COLORS.length]}`}
                 >
-                  {/* Left: Level Squircle Tile + Title & Metadata */}
-                  <div
-                    onClick={() => onSelectGroup(group)}
-                    className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer select-none"
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectGroup(group);
-                      }
-                    }}
-                    aria-label={`${group.name} grubunu incele ve düzenle`}
-                  >
-                    {/* Deck Icon Tile */}
-                    <div
-                      className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${getLevelBadgeStyle(
-                        group.level
-                      )}`}
-                      title={`Seviye: ${group.level || 'Mix'}`}
-                    >
-                      <BookOpen size={20} className="stroke-[2.2]" />
-                    </div>
+                  {/* Köşedeki yumuşak daireler yalnızca süs */}
+                  <span aria-hidden="true" className="absolute -right-8 -bottom-10 w-36 h-36 rounded-full bg-white/10" />
+                  <span aria-hidden="true" className="absolute right-14 -bottom-14 w-24 h-24 rounded-full bg-white/10" />
 
-                    {/* Title & Metadata Line */}
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                        {group.name}
-                      </h3>
-
-                      <div className="flex items-center gap-2 mt-1 flex-wrap">
-                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                          {group.words.length} kelime
-                        </span>
-                        <span className="text-slate-300 dark:text-slate-700 text-xs">•</span>
-                        <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-                          EN ➔ TR
-                        </span>
-                        {(group.perfect_completion_count ?? 0) > 0 && (
-                          <>
-                            <span className="text-slate-300 dark:text-slate-700 text-xs">•</span>
-                            <span
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-900/50"
-                              title={`${group.perfect_completion_count} kez sıfır hatayla kusursuz tamamlandı`}
-                            >
-                              <Star size={11} className="fill-amber-400 text-amber-500" />
-                              <span>{group.perfect_completion_count}</span>
-                            </span>
-                          </>
-                        )}
-                      </div>
+                  <div className="relative flex items-center justify-between gap-2">
+                    <span className="px-3 py-1 rounded-full bg-white/20 text-xs font-semibold">
+                      {!group.level || group.level === 'Mix' ? 'Karışık' : `${group.level} seviye`}
+                    </span>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onSelectGroup(group)}
+                        className="w-9 h-9 min-h-0 min-w-0 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        title="Grubu ve Kelimeleri Düzenle"
+                        aria-label={`${group.name} grubunu düzenle`}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteGroup(group.id)}
+                        className="w-9 h-9 min-h-0 min-w-0 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        title="Kelime Grubunu Sil"
+                        aria-label={`${group.name} grubunu sil`}
+                      >
+                        <Trash2 size={15} />
+                      </button>
                     </div>
                   </div>
 
-                  {/* Right / Bottom on mobile: Balanced Actions */}
-                  <div className="flex items-center gap-2 shrink-0 justify-end pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800/80">
-                    {/* Düzenle (Edit) Button */}
-                    <button
-                      type="button"
-                      onClick={() => onSelectGroup(group)}
-                      className="flex-1 sm:flex-initial px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/60 dark:border-slate-700/60 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                      title="Grubu ve Kelimeleri Düzenle"
-                      aria-label={`${group.name} grubunu düzenle`}
-                    >
-                      <Pencil size={13} />
-                      <span>Düzenle</span>
-                    </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectGroup(group)}
+                    className="relative text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-lg"
+                    aria-label={`${group.name} grubunu incele ve düzenle`}
+                  >
+                    <span className="font-display text-xl font-extrabold leading-tight line-clamp-2 break-words">{group.name}</span>
+                    <span className="flex items-center gap-2 mt-0.5 text-[13px] text-white/85">
+                      {group.words.length} kelime
+                      {(group.perfect_completion_count ?? 0) > 0 && (
+                        <span
+                          className="inline-flex items-center gap-1"
+                          title={`${group.perfect_completion_count} kez sıfır hatayla kusursuz tamamlandı`}
+                        >
+                          <Star size={13} className="fill-amber-300 text-amber-300" />
+                          {group.perfect_completion_count}
+                        </span>
+                      )}
+                    </span>
+                  </button>
 
-                    {/* Flashcard Practice Button */}
-                    <button
-                      type="button"
-                      onClick={() => onStartFlashcard(group)}
-                      disabled={group.words.length < 1}
-                      className={`flex-1 sm:flex-initial px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                        group.words.length < 1
-                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
-                          : 'bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/60 active:scale-95'
-                      }`}
-                      title={group.words.length < 1 ? "Pratik için gruba kelime ekleyin" : "Kelime Kartı Pratiği"}
-                      aria-label={`${group.name} grubunda flashcard pratiği başlat`}
-                    >
-                      <BookOpen size={13} />
-                      <span>Pratik</span>
-                    </button>
-
-                    {/* Quiz Button */}
+                  <div className="relative mt-auto flex gap-2">
                     <button
                       type="button"
                       onClick={() => onStartQuiz(group)}
                       disabled={group.words.length < 1}
-                      className={`flex-1 sm:flex-initial px-4 py-2 min-h-[40px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                        group.words.length < 1
-                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
-                          : 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-500/20 active:scale-95'
-                      }`}
+                      className="min-h-[38px] px-4 rounded-full bg-white text-slate-900 dark:text-slate-950 text-[13px] font-bold flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                       title={group.words.length < 1 ? "Quiz başlatmak için gruba kelime ekleyin" : "Quiz Başlat"}
                       aria-label={`${group.name} grubunda quiz başlat`}
                     >
-                      <Play size={12} className="fill-current" />
-                      <span>Quiz</span>
+                      <Play size={13} className="fill-current" />
+                      Quiz başlat
                     </button>
-
-                    {/* Delete Button */}
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteGroup(group.id);
-                      }}
-                      className="w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 shrink-0"
-                      title="Kelime Grubunu Sil"
-                      aria-label={`${group.name} grubunu sil`}
+                      onClick={() => onStartFlashcard(group)}
+                      disabled={group.words.length < 1}
+                      className="min-h-[38px] px-4 rounded-full bg-white/20 hover:bg-white/30 text-[13px] font-semibold active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      title={group.words.length < 1 ? "Pratik için gruba kelime ekleyin" : "Kelime Kartı Pratiği"}
+                      aria-label={`${group.name} grubunda flashcard pratiği başlat`}
                     >
-                      <Trash2 size={16} />
+                      Pratik
                     </button>
                   </div>
-                </div>
+                </article>
               ))}
             </div>
           )}
         </div>
       </div>
 
-      {/* Mobile Action Sheet */}
-      {showActionSheet && (
-        <div className="sm:hidden fixed inset-0 z-50 flex flex-col">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-fade-in"
-            onClick={handleCloseActionSheet}
-          />
-          <div className="mt-auto bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200 dark:border-slate-800 relative animate-slide-up safe-area-inset-bottom p-5">
-            <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-4" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">Yeni Kelime Grubu</h3>
-            <div className="space-y-2">
-              <button
-                onClick={openAIModal}
-                className="w-full flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 text-left active:scale-98 transition-all"
-              >
-                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
-                  <Wand2 size={18} />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">AI ile Kelime Grubu Üret</h4>
-                  <p className="text-xs text-slate-500">Konu belirterek otomatik kelime listesi oluşturun</p>
-                </div>
-              </button>
-
-              <button
-                onClick={openManualModal}
-                className="w-full flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 text-left active:scale-98 transition-all"
-              >
-                <div className="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-                  <Plus size={18} />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">Manuel Kelime Grubu</h4>
-                  <p className="text-xs text-slate-500">Kendi kelimelerinizi tek tek ekleyin</p>
-                </div>
-              </button>
-
-              <button
-                onClick={triggerFileUpload}
-                className="w-full flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 text-left active:scale-98 transition-all"
-              >
-                <div className="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-                  <Upload size={18} />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">Excel / CSV Yükle</h4>
-                  <p className="text-xs text-slate-500">Tablonuzu doğrudan içe aktarın</p>
-                </div>
-              </button>
-            </div>
-
-            <button
-              onClick={handleCloseActionSheet}
-              className="w-full mt-3 py-2.5 text-slate-500 text-xs font-semibold"
-            >
-              Kapat
-            </button>
-          </div>
-        </div>
+      </>
       )}
 
       {/* Manual Create Modal */}
