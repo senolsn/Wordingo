@@ -140,8 +140,8 @@ Oda kodu ile arkadaşınla gerçek zamanlı (Supabase Realtime) kelime yarışı
 
 ### 1. Depoyu Klonlayın
 ```bash
-git clone https://github.com/senolsn/Wordingo-React.git
-cd Wordingo-React
+git clone https://github.com/senolsn/Wordingo.git
+cd Wordingo
 ```
 
 ### 2. Bağımlılıkları Yükleyin
@@ -200,7 +200,7 @@ Wordingo, herhangi bir uygulama mağazasına ihtiyaç duymadan doğrudan web tar
 ## 📂 Proje Dizin Yapısı
 
 ```text
-Wordingo-React/
+Wordingo/
 ├── .agent/, .agents/        # Geliştirme yardımcısı (agent) yetenekleri ve tasarım yönergeleri
 ├── .github/workflows/
 │   └── deploy.yml           # GitHub Pages dağıtımı (build ve deploy ayrı işler)
