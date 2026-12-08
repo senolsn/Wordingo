@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
         react(),
         VitePWA({
           registerType: 'autoUpdate',
-          includeAssets: ['favicon.ico', 'favicon.png', 'apple-touch-icon.png', 'icon.png'],
+          includeAssets: ['favicon.ico', 'favicon.svg','favicon.png', 'apple-touch-icon.png', 'icon.png'],
           manifest: {
             name: 'Wordingo - Modern AI Vocabulary Master',
             short_name: 'Wordingo',

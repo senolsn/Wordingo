@@ -18,6 +18,40 @@ Türk öğrencilerin ve dil öğrenicilerinin İngilizce kelime dağarcığını
 
 ---
 
+## 📸 Ekran Görüntüleri
+
+<div align="center">
+
+<table>
+<tr>
+<td align="center"><b>Ana ekran</b></td>
+<td align="center"><b>Kelime Grupları</b></td>
+<td align="center"><b>Hazır Setler</b></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/ana-ekran.jpg" alt="Ana ekran" width="240"></td>
+<td><img src="docs/screenshots/kelime-gruplari.jpg" alt="Kelime Grupları ekranı" width="240"></td>
+<td><img src="docs/screenshots/hazir-setler.jpg" alt="Hazır Setler ekranı" width="240"></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td align="center"><b>Hatalar</b></td>
+<td align="center"><b>Çalışma Takvimi</b></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/hatalar.jpg" alt="Hatalar ekranı" width="240"></td>
+<td><img src="docs/screenshots/takvim.jpg" alt="Çalışma Takvimi ekranı" width="240"></td>
+</tr>
+</table>
+
+<sub>Mobil görünüm, koyu tema, örnek verilerle.</sub>
+
+</div>
+
+---
+
 ## 📌 Projenin Amacı ve Vizyonu
 
 Geleneksel kelime ezberleme araçları statik, sıkıcı ve bağlamdan yoksundur. **Wordingo**, İngilizce öğrenen veya sınavlara (**YDS, YÖKDİL, TOEFL, IELTS**) hazırlanan öğrencilerin pasif kelime bilgilerini kalıcı ve aktif kelime bilgisine dönüştürmeyi amaçlar:
@@ -55,18 +89,26 @@ Oda kodu ile arkadaşınla gerçek zamanlı (Supabase Realtime) kelime yarışı
 - Beğenilen hikayeler cihaza **kaydedilir** (en fazla 30); tekrar açmak yapay zeka isteği harcamaz.
 
 ### 📚 6. Hazır Çalışma Setleri (Çevrimdışı)
+- **Kelime Grupları → Hazır Setler** sekmesinden açılır.
+- **A1 Başlangıç** ve **A2 Temel** (80'er kelime).
 - **Düzensiz Fiiller** (91 fiil, V1/V2/V3) ve **Phrasal Verbs** (70 kalıp, örnek cümleli).
 - Oxford 3000 (A1-B2), YDS Sık Çıkanlar, İş İngilizcesi, Seyahat, Günlük Kalıplar ve Yazılım & Teknoloji kelime setleri; bilinen kelimeler cihazda işaretlenir.
 - Tüm kelimeler tarayıcının İngilizce sesiyle seslendirilir (US/UK aksan seçimi).
 
-### 📅 7. Aktivite Takvimi, Seri ve Günlük Hedef
-- Her çalışma oturumu (quiz, kart, gramer, okuma, düello vb.) takvimde güne kaydedilir; aylık toplamlar ve gün detayı görüntülenir.
-- Günlük çalışma serisi (streak), toplam çalışma süresi ve ayarlanabilir günlük kelime hedefi.
+### 🏠 7. Ana Ekran, Seri ve Günlük Süre Hedefi
+- Saate göre selamlama, gün serisi (streak), **dakika cinsinden günlük hedef** (5/10/20/30/60 veya özel değer) ve haftalık gün işaretleri.
+- Toplam çalışma süresi, kusursuz tamamlama ve kelime sayısı kartları; bekleyen hatalar için kısayol.
+- **Günlük görevler:** quiz bitirme, süre hedefini tamamlama ve hataları tekrar etme; ilerleme otomatik işaretlenir.
+- Bir gün atlanırsa seri sıfırlanır; sunucu günleri Türkiye saatine göre sayar.
 
-### 📱 8. PWA, Bulut Senkronizasyonu ve Arayüz
+### 📅 8. Aktivite Takvimi ve Hatalar
+- Her çalışma oturumu (quiz, kart, gramer, okuma, düello vb.) takvimde güne kaydedilir; aylık toplamlar ve gün detayı görüntülenir.
+- **Hatalar** sayfasında yanlış yapılan kelimeler kaç kez yanlışlandığıyla listelenir; topluca tekrar edilebilir, tek tek silinebilir veya "öğrendim" olarak işaretlenebilir.
+
+### 📱 9. PWA, Bulut Senkronizasyonu ve Arayüz
 - **PWA:** Ana ekrana eklenir, Workbox ile çevrimdışı açılır, yeni sürüme arka planda otomatik geçer.
 - **Supabase:** E-posta/şifre ile giriş; desteler, kelimeler ve profil istatistikleri bulutta eşitlenir.
-- Mobil öncelikli responsive tasarım, açık/koyu tema.
+- Mobil öncelikli responsive tasarım, açık/koyu tema. Mobilde alt gezinme çubuğu ve çalışma modlarını açan **+** menüsü bulunur.
 
 > [!NOTE]
 > Yapay zeka destekli modüller (deste üretimi, gramer, okuma) Gemini API'sini kullanır. Ücretsiz katmanda günlük istek sınırı düşüktür (yaklaşık 20 istek/gün); sınır dolduğunda uygulama bunu belirten bir mesaj gösterir. Çevrimdışı setler ve kayıtlı hikayeler bu sınırdan etkilenmez.
@@ -78,7 +120,7 @@ Oda kodu ile arkadaşınla gerçek zamanlı (Supabase Realtime) kelime yarışı
 | Alan | Teknolojiler |
 | :--- | :--- |
 | **Frontend Kütüphanesi** | React 19, TypeScript |
-| **Stil & Arayüz** | Tailwind CSS (CDN üzerinden), Lucide React ikonları |
+| **Stil & Arayüz** | Tailwind CSS (CDN üzerinden), Lucide React ikonları, Inter / Nunito / Fredoka yazı tipleri |
 | **Derleme & Paketleme** | Vite 6, vite-plugin-pwa, Workbox |
 | **Yapay Zeka (AI)** | Google Gemini 2.5 Flash (`@google/genai`) |
 | **Ses** | Web Speech API (`speechSynthesis`), cihazda İngilizce ses yoksa yedek ses akışı |
@@ -162,6 +204,11 @@ Wordingo-React/
 │   └── deploy.yml           # GitHub Pages dağıtımı (build ve deploy ayrı işler)
 ├── components/
 │   ├── Auth.tsx                     # Giriş / kayıt
+│   ├── Dashboard.tsx                # Ana ekran (seri, hedef, görevler)
+│   ├── MobileTopBar.tsx             # Mobil sayfaların ortak üst satırı
+│   ├── QuickMenu.tsx                # Mobil "+" çalışma menüsü
+│   ├── MistakesView.tsx             # Hatalar sayfası
+│   ├── ReadySets.tsx                # Hazır set kartları
 │   ├── WordGroupManager.tsx         # Deste listesi ve filtreleme
 │   ├── WordGroupEditor.tsx          # Deste ve kelime düzenleme, Excel içe/dışa aktarma
 │   ├── Quiz.tsx                     # Çift yönlü quiz
@@ -171,11 +218,13 @@ Wordingo-React/
 │   ├── DuelPractice.tsx             # 2 kişilik canlı düello (Klasik / Kapışma)
 │   ├── IrregularVerbsPractice.tsx   # Düzensiz fiiller
 │   ├── PhrasalVerbsPractice.tsx     # Phrasal verbs
-│   ├── CuratedVocabularyPractice.tsx# Oxford, YDS, İş, Seyahat, Günlük, Yazılım setleri
-│   ├── ActivityCalendar.tsx         # Aktivite takvimi
-│   ├── DailyGoalModal.tsx           # Günlük hedef
+│   ├── CuratedVocabularyPractice.tsx# A1, A2, Oxford, YDS, İş, Seyahat, Günlük, Yazılım setleri
+│   ├── ActivityCalendar.tsx         # Aktivite takvimi (masaüstü)
+│   ├── MobileCalendar.tsx           # Aktivite takvimi (mobil)
+│   ├── DailyGoalModal.tsx           # Günlük süre hedefi
 │   └── ...                          # ConfirmDialog, LanguageBadge, PwaInstallModal
 ├── data/                    # Çevrimdışı kelime / fiil setleri
+├── docs/screenshots/        # README ekran görüntüleri
 ├── lib/
 │   └── supabaseClient.ts    # Supabase istemcisi
 ├── services/
@@ -199,7 +248,7 @@ Wordingo-React/
 
 1. **`word_groups`**: Kelime destesi (başlık, CEFR seviyesi, `user_id`, `perfect_completion_count`).
 2. **`words`**: Desteye bağlı kelimeler (`group_id`, İngilizce, Türkçe, hata sayısı `wrong_count`).
-3. **`user_profiles`**: Kullanıcı profili ve istatistikleri (`streak_days`, `study_time_minutes`, `daily_goal_words`, tema tercihi vb.).
+3. **`user_profiles`**: Kullanıcı profili ve istatistikleri (`streak_days`, `study_time_minutes`, `daily_goal_words`, tema tercihi vb.). `daily_goal_words` sütunu adına rağmen günlük hedefi **dakika** olarak tutar.
 
 Tablolarda **Row Level Security (RLS)** aktiftir; kullanıcılar yalnızca kendi kayıtlarını görüntüleyip değiştirebilir. Düello odaları veritabanı kullanmaz, Supabase Realtime kanalları (broadcast + presence) üzerinden çalışır.
 

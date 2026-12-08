@@ -9,11 +9,11 @@ interface DailyGoalModalProps {
 }
 
 const PRESET_GOALS = [
-  { value: 10, label: '10', subtitle: 'Rahat' },
+  { value: 5, label: '5', subtitle: 'Rahat' },
+  { value: 10, label: '10', subtitle: 'Düzenli' },
   { value: 20, label: '20', subtitle: 'Önerilen' },
-  { value: 30, label: '30', subtitle: 'Hızlı' },
-  { value: 50, label: '50', subtitle: 'Yoğun' },
-  { value: 100, label: '100', subtitle: 'Master' },
+  { value: 30, label: '30', subtitle: 'Yoğun' },
+  { value: 60, label: '60', subtitle: 'Master' },
 ];
 
 export const DailyGoalModal: React.FC<DailyGoalModalProps> = ({
@@ -103,10 +103,10 @@ export const DailyGoalModal: React.FC<DailyGoalModalProps> = ({
             </div>
             <div>
               <h2 id="goal-dialog-title" className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                Günlük Kelime Hedefi
+                Günlük Süre Hedefi
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Günde kaç yeni kelime çalışmak istersiniz?
+                Günde kaç dakika çalışmak istersiniz?
               </p>
             </div>
           </div>
@@ -128,7 +128,7 @@ export const DailyGoalModal: React.FC<DailyGoalModalProps> = ({
               onClick={() => handleDecrement(5)}
               disabled={goal <= 5 || isSaving}
               className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shadow-sm hover:border-blue-400 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              aria-label="Hedefi 5 kelime azalt"
+              aria-label="Hedefi 5 dakika azalt"
             >
               <Minus size={18} className="stroke-[2.5]" />
             </button>
@@ -141,10 +141,10 @@ export const DailyGoalModal: React.FC<DailyGoalModalProps> = ({
                 value={goal}
                 onChange={handleInputChange}
                 className="w-24 text-center text-4xl sm:text-5xl font-extrabold text-slate-900 dark:text-white bg-transparent focus:outline-none tracking-tight font-sans selection:bg-blue-500"
-                aria-label="Günlük kelime hedefi sayısı"
+                aria-label="Günlük hedef, dakika"
               />
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mt-1">
-                Kelime / Gün
+                Dakika / Gün
               </span>
             </div>
 
@@ -153,7 +153,7 @@ export const DailyGoalModal: React.FC<DailyGoalModalProps> = ({
               onClick={() => handleIncrement(5)}
               disabled={goal >= 200 || isSaving}
               className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shadow-sm hover:border-blue-400 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              aria-label="Hedefi 5 kelime artır"
+              aria-label="Hedefi 5 dakika artır"
             >
               <Plus size={18} className="stroke-[2.5]" />
             </button>
@@ -196,8 +196,8 @@ export const DailyGoalModal: React.FC<DailyGoalModalProps> = ({
               <Calendar size={15} />
             </div>
             <div>
-              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">Haftalık Potansiyel</span>
-              <span className="text-xs font-bold text-slate-900 dark:text-white">~{weeklyProjection} Kelime</span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">Haftalık Toplam</span>
+              <span className="text-xs font-bold text-slate-900 dark:text-white">~{weeklyProjection} dk</span>
             </div>
           </div>
           <div className="flex items-center gap-2.5">
@@ -205,8 +205,8 @@ export const DailyGoalModal: React.FC<DailyGoalModalProps> = ({
               <TrendingUp size={15} />
             </div>
             <div>
-              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">Aylık Dağarcık</span>
-              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">~{monthlyProjection} Kelime</span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">Aylık Toplam</span>
+              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">~{Math.round(monthlyProjection / 60)} saat</span>
             </div>
           </div>
         </div>

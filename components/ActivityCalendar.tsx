@@ -29,7 +29,7 @@ interface ActivityCalendarProps {
   onStartQuiz?: () => void;
 }
 
-const MONTH_NAMES = [
+export const MONTH_NAMES = [
   'Ocak',
   'Şubat',
   'Mart',
@@ -44,9 +44,9 @@ const MONTH_NAMES = [
   'Aralık',
 ];
 
-const WEEKDAY_NAMES = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+export const WEEKDAY_NAMES = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
-const ACTIVITY_TYPE_CONFIG: Record<
+export const ACTIVITY_TYPE_CONFIG: Record<
   ActivityType,
   { label: string; icon: string; badgeClass: string }
 > = {

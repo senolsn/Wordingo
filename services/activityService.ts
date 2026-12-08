@@ -189,13 +189,11 @@ export const purgeSeededActivity = (userId?: string): void => {
  * kalıyordu. Bu fonksiyon gösterilecek güncel seriyi hesaplar:
  *  - Son çalışma bugün veya dün ise seri sürer.
  *  - Daha eskiyse (en az bir tam gün atlanmışsa) seri 0'dır.
- * Sunucu tarihi UTC olabileceği için 2 gün farkta, bu cihazdaki kayıtlarda bugün/dün
- * çalışma varsa seri korunur (gece 00:00-03:00 arası saat dilimi kayması).
+ * Sunucu da günü Türkiye saatine göre yazar, bu yüzden ek tolerans yoktur.
  */
 export const getEffectiveStreak = (
   streakDays: number | null | undefined,
   lastActiveDate: string | null | undefined,
-  userId?: string,
   now: Date = new Date()
 ): number => {
   const streak = streakDays ?? 0;
@@ -207,16 +205,7 @@ export const getEffectiveStreak = (
 
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const daysSince = Math.round((today.getTime() - last.getTime()) / 86400000);
-  if (daysSince <= 1) return streak;
-
-  if (daysSince === 2) {
-    const history = getActivityHistory(userId);
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const hasWork = (key: string) => (history[key]?.sessions?.length || 0) > 0;
-    if (hasWork(formatDateKey(today)) || hasWork(formatDateKey(yesterday))) return streak;
-  }
-  return 0;
+  return daysSince <= 1 ? streak : 0;
 };
 
 /**

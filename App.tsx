@@ -22,48 +22,35 @@ import { Auth } from './components/Auth';
 import { supabase } from './lib/supabaseClient';
 import { TTSAccent, getStoredAccent, setStoredAccent } from './services/ttsService';
 import {
-  PenLine,
-  Headphones,
   LogOut,
   Loader2,
   Languages,
-  Sparkles,
   BookOpen,
   Flame,
   Trophy,
   RotateCcw,
-  Play,
   Sun,
   Moon,
   User,
-  CheckCircle2,
-  AlertCircle,
   XCircle,
   Volume2,
-  Clock,
-  Trash2,
-  Check,
   ChevronRight,
   LayoutDashboard,
   Settings,
   Plus,
   Target,
-  ShieldCheck,
   Smartphone,
-  Download,
-  Briefcase,
-  GraduationCap,
-  Swords,
-  Plane,
-  MessageCircle,
-  Cpu,
-  Compass
 } from 'lucide-react';
 import { LanguageBadge } from './components/LanguageBadge';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { DailyGoalModal } from './components/DailyGoalModal';
 import { PwaInstallModal } from './components/PwaInstallModal';
 import ActivityCalendar from './components/ActivityCalendar';
+import MobileCalendar from './components/MobileCalendar';
+import QuickMenu from './components/QuickMenu';
+import Dashboard from './components/Dashboard';
+import MistakesView from './components/MistakesView';
+import MobileTopBar from './components/MobileTopBar';
 import { purgeSeededActivity, recordActivity, getEffectiveStreak, ActivityType } from './services/activityService';
 
 const App: React.FC = () => {
@@ -202,14 +189,28 @@ const App: React.FC = () => {
   };
 
   const [view, setView] = useState<ViewState>(ViewState.DASHBOARD);
-  const [isAddDeckModalOpen, setIsAddDeckModalOpen] = useState(false);
+  const [decksTab, setDecksTab] = useState<'mine' | 'ready'>('mine');
+  const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
+  const [calendarReturnView, setCalendarReturnView] = useState<ViewState>(ViewState.DASHBOARD);
   const [groups, setGroups] = useState<WordGroup[]>([]);
   const [activeGroup, setActiveGroup] = useState<WordGroup | null>(null);
   const [loadingData, setLoadingData] = useState(false);
 
-  const handleBottomBarAddDeck = () => {
+  // Kullanıcının kendi gruplarına (veri ekleme ekranına) götürür
+  const openMyDecks = () => {
+    setDecksTab('mine');
     setView(ViewState.DECKS);
-    setIsAddDeckModalOpen(true);
+  };
+
+  // Mobilde tam sayfa takvim, masaüstünde pencere
+  const openCalendar = () => {
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      if (view !== ViewState.CALENDAR) setCalendarReturnView(view);
+      setView(ViewState.CALENDAR);
+      window.scrollTo(0, 0);
+    } else {
+      setIsCalendarModalOpen(true);
+    }
   };
 
   // 1. Auth Listener
@@ -349,7 +350,8 @@ const App: React.FC = () => {
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setGroups([]);
-    setView(ViewState.DECKS);
+    setDecksTab('mine');
+    setView(ViewState.DASHBOARD);
   };
 
   const promptLogout = () => {
@@ -826,7 +828,7 @@ const App: React.FC = () => {
   const allMistakeWords: Word[] = groups.flatMap((g) => (g.words || []).filter((w) => (w.wrong_count || 0) > 0));
   const uniqueMistakes: Word[] = Array.from(new Map<string, Word>(allMistakeWords.map((w) => [w.id, w])).values());
   const totalMistakes = uniqueMistakes.length;
-  const streakDays = getEffectiveStreak(userProfile?.streak_days, userProfile?.last_active_date, session?.user?.id);
+  const streakDays = getEffectiveStreak(userProfile?.streak_days, userProfile?.last_active_date);
   const studyMinutes = userProfile?.study_time_minutes ?? 0;
   const userEmail = session?.user?.email || '';
   const userInitial = userEmail ? userEmail.charAt(0).toUpperCase() : 'W';
@@ -847,8 +849,26 @@ const App: React.FC = () => {
         view !== ViewState.A1_WORDS &&
         view !== ViewState.A2_WORDS &&
         view !== ViewState.GRAMMAR &&
-        view !== ViewState.READING && (
-        <header className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 sticky top-0 z-30 safe-area-inset-top transition-colors">
+        view !== ViewState.READING &&
+        view !== ViewState.CALENDAR && (
+        <>
+        <MobileTopBar
+          userName={userEmail.split('@')[0]}
+          onOpenProfile={() => setView(ViewState.SETTINGS)}
+          action={
+            view === ViewState.DUEL ? (
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('wordingo-duel-exit-request'))}
+                className="flex items-center gap-1.5 px-3.5 rounded-full bg-rose-600 text-white text-xs font-bold active:scale-95"
+              >
+                <LogOut size={14} />
+                Terk Et
+              </button>
+            ) : undefined
+          }
+        />
+        <header className={`bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 sticky top-0 z-30 safe-area-inset-top transition-colors hidden md:block`}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <div className="h-16 flex items-center justify-between gap-3 sm:gap-4">
               {/* Left: Brand Logo & Web Desktop Tabs */}
@@ -857,14 +877,14 @@ const App: React.FC = () => {
                   onClick={() => setView(ViewState.DASHBOARD)}
                   className="flex items-center gap-2.5 group text-left"
                 >
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-500/25 group-hover:bg-blue-700 transition-all shrink-0">
+                  <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-500/25 group-hover:bg-blue-700 transition-all shrink-0">
                     <Languages size={18} />
                   </div>
                   <div>
-                    <span className="font-extrabold text-base sm:text-lg tracking-tight text-slate-900 dark:text-white block leading-tight">
+                    <span className="font-logo font-semibold text-xl text-slate-900 dark:text-white block leading-[1.2]">
                       Wordingo
                     </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:block">
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block whitespace-nowrap">
                       Modern AI Vocabulary
                     </span>
                   </div>
@@ -926,15 +946,15 @@ const App: React.FC = () => {
                   </button>
                 ) : (
                   <>
-                    {/* Streak Badge (Desktop - Tıklandığında Aktivite Takvimi Modalını Açar) */}
+                    {/* Seri rozeti: mobilde takvim sayfasını, masaüstünde takvim penceresini açar */}
                     <button
                       type="button"
-                      onClick={() => setIsCalendarModalOpen(true)}
-                      className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200/70 dark:border-amber-900/40 text-amber-600 dark:text-amber-400 text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                      onClick={openCalendar}
+                      className="flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200/70 dark:border-amber-900/40 text-amber-600 dark:text-amber-400 text-xs font-bold transition-all active:scale-95 cursor-pointer"
                       title={`${streakDays} Günlük Çalışma Serisi - Takvimi Aç`}
                     >
-                      <Flame size={14} className={streakDays > 0 ? 'fill-amber-400 text-amber-500' : 'text-slate-400'} />
-                      <span>{streakDays} Gün</span>
+                      <Flame size={14} className="fill-amber-400 text-amber-500" />
+                      <span>{streakDays}<span className="hidden sm:inline"> Gün</span></span>
                     </button>
 
                     {/* Mastery Badge (Desktop) */}
@@ -967,6 +987,7 @@ const App: React.FC = () => {
             </div>
           </div>
         </header>
+        </>
       )}
 
       {/* Main Content Area */}
@@ -990,756 +1011,42 @@ const App: React.FC = () => {
                 onStartFlashcard={handleStartFlashcard}
                 onStartMistakesQuiz={handleStartMistakesQuiz}
                 totalMistakes={totalMistakes}
-                isAddDeckOpen={isAddDeckModalOpen}
-                onCloseAddDeck={() => setIsAddDeckModalOpen(false)}
+                tab={decksTab}
+                onTabChange={setDecksTab}
+                onOpenSet={setView}
               />
             )}
 
-            {/* DASHBOARD VIEW (Minimalist Learning Hub) */}
             {view === ViewState.DASHBOARD && (
-              <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-mobile-nav space-y-6 animate-fade-in">
-                {/* 2 Kişilik Canlı Düello Compact Top Card */}
-                <div
-                  onClick={() => setView(ViewState.DUEL)}
-                  className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 flex items-center justify-between gap-3 hover:border-blue-400 dark:hover:border-blue-500/60 shadow-xs hover:shadow-sm cursor-pointer transition-all active:scale-[0.99] group"
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setView(ViewState.DUEL);
-                    }
-                  }}
-                  aria-label="2 Kişilik Canlı Kelime Düellosuna git"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-blue-500/20 group-hover:scale-105 transition-transform">
-                      <Swords size={16} />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                        2 Kişilik Canlı Düello
-                      </h3>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        Arkadaşınla gerçek zamanlı çift ekran kelime yarışı
-                      </p>
-                    </div>
-                  </div>
+              <Dashboard
+                userId={session?.user?.id}
+                userName={userEmail.split('@')[0]}
+                streakDays={streakDays}
+                lastActiveDate={userProfile?.last_active_date}
+                studyMinutes={studyMinutes}
+                // Sütun adı eski; değer artık günlük dakika hedefi
+                dailyGoal={userProfile?.daily_goal_words ?? 20}
+                totalMastery={totalMastery}
+                totalWords={totalWords}
+                totalMistakes={totalMistakes}
+                onOpenCalendar={openCalendar}
+                onEditGoal={() => setIsGoalModalOpen(true)}
+                onOpenMistakes={() => setView(ViewState.MISTAKES)}
+                onOpenDecks={openMyDecks}
+                onOpenMode={setView}
+              />
+            )}
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/60 tracking-tight">
-                      Yeni Mod
-                    </span>
-                    <ChevronRight size={14} className="text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all" />
-                  </div>
-                </div>
-
-                {/* Yapay Zeka Gramer Pratiği */}
-                <button
-                  type="button"
-                  onClick={() => setView(ViewState.GRAMMAR)}
-                  className="w-full text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 flex items-center justify-between gap-3 hover:border-blue-400 dark:hover:border-blue-500/60 shadow-xs hover:shadow-sm cursor-pointer transition-all active:scale-[0.99] group"
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <PenLine size={16} />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                        Gramer Pratiği
-                      </span>
-                      <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        Seviyene göre yapay zeka cümlelerinde fiil boşluklarını doldur
-                      </span>
-                    </span>
-                  </span>
-                  <ChevronRight size={14} className="shrink-0 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-all" />
-                </button>
-
-                {/* Yapay Zeka Okuma & Dinleme */}
-                <button
-                  type="button"
-                  onClick={() => setView(ViewState.READING)}
-                  className="w-full text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 flex items-center justify-between gap-3 hover:border-teal-400 dark:hover:border-teal-500/60 shadow-xs hover:shadow-sm cursor-pointer transition-all active:scale-[0.99] group"
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <Headphones size={16} />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
-                        Okuma & Dinleme
-                      </span>
-                      <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        Seviye ve konuya göre yapay zeka hikayesi oku, dinle, soruları çöz
-                      </span>
-                    </span>
-                  </span>
-                  <ChevronRight size={14} className="shrink-0 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-all" />
-                </button>
-
-                {/* Minimal Header */}
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                      Genel Bakış
-                    </h1>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {streakDays > 0 ? `${streakDays} günlük seridesiniz` : 'Öğrenme yolculuğunuz devam ediyor'} · {groups.length} kayıtlı kelime grubu
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setView(ViewState.DECKS)}
-                    className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 flex items-center gap-1 transition-colors"
-                  >
-                    <span>Tüm Gruplar</span>
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-
-                {/* 4 Minimal Metric Cards */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {/* Metric: Streak */}
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      const el = document.getElementById('activity-calendar-section');
-                      if (el) el.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                    className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-800/60 rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer group"
-                    title="Aktivite Takvimini Görüntüle"
-                  >
-                    <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-                      <span className="text-[11px] font-medium group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">Seri</span>
-                      <Flame size={15} className="text-amber-500 fill-amber-400/30 group-hover:scale-110 transition-transform" />
-                    </div>
-                    <div className="flex items-baseline justify-between">
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{streakDays}</span>
-                        <span className="text-xs text-slate-400 font-normal">gün</span>
-                      </div>
-                      <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 opacity-60 group-hover:opacity-100 hidden sm:inline">Takvim ↓</span>
-                    </div>
-                  </div>
-
-                  {/* Metric: Study Time */}
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      const el = document.getElementById('activity-calendar-section');
-                      if (el) el.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                    className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-800/60 rounded-2xl p-3.5 sm:p-4 transition-all cursor-pointer group"
-                    title="Aktivite Takvimini Görüntüle"
-                  >
-                    <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-                      <span className="text-[11px] font-medium group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">Çalışma</span>
-                      <Clock size={15} className="text-blue-500 group-hover:scale-110 transition-transform" />
-                    </div>
-                    <div className="flex items-baseline justify-between">
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{studyMinutes > 0 ? studyMinutes : 1}</span>
-                        <span className="text-xs text-slate-400 font-normal">dk</span>
-                      </div>
-                      <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 opacity-60 group-hover:opacity-100 hidden sm:inline">Takvim ↓</span>
-                    </div>
-                  </div>
-
-                  {/* Metric: Mastery */}
-                  <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 transition-all">
-                    <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-                      <span className="text-[11px] font-medium">Kusursuz</span>
-                      <Trophy size={15} className="text-emerald-500" />
-                    </div>
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{totalMastery}</span>
-                      <span className="text-xs text-slate-400 font-normal">quiz</span>
-                    </div>
-                  </div>
-
-                  {/* Metric: Total Words */}
-                  <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 transition-all">
-                    <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-                      <span className="text-[11px] font-medium">Kelimeler</span>
-                      <BookOpen size={15} className="text-slate-500 dark:text-slate-400" />
-                    </div>
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{totalWords}</span>
-                      <span className="text-xs text-slate-400 font-normal">toplam</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Daily Goal & Mistakes Summary */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {/* Minimal Daily Goal Card */}
-                  <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                          <Target size={15} className="text-blue-600 dark:text-blue-400" />
-                          <h2 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                            Günlük Hedef
-                          </h2>
-                        </div>
-                        <button
-                          onClick={() => setIsGoalModalOpen(true)}
-                          className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-                        >
-                          Hedefi Değiştir
-                        </button>
-                      </div>
-
-                      <div className="flex items-baseline justify-between mb-2">
-                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                          %{Math.min(100, Math.round(((userProfile?.study_time_minutes ?? 1) * 5) / (userProfile?.daily_goal_words ?? 20) * 100))} tamamlandı
-                        </span>
-                        <span className="text-xs text-slate-400">
-                          Hedef: {userProfile?.daily_goal_words ?? 20} kelime
-                        </span>
-                      </div>
-
-                      <div className="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-blue-600 rounded-full transition-all duration-500"
-                          style={{
-                            width: `${Math.min(100, Math.max(12, Math.round(((userProfile?.study_time_minutes ?? 1) * 5) / (userProfile?.daily_goal_words ?? 20) * 100)))}%`
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Minimal Mistakes Card */}
-                  <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                        totalMistakes > 0
-                          ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/60 dark:border-rose-900/40'
-                          : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-900/40'
-                      }`}>
-                        {totalMistakes > 0 ? <RotateCcw size={18} /> : <CheckCircle2 size={18} />}
-                      </div>
-                      <div>
-                        <h2 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                          Hatalar Havuzu
-                        </h2>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          {totalMistakes > 0
-                            ? `${totalMistakes} kelime tekrar edilmeyi bekliyor`
-                            : 'Tekrar bekleyen hata yok, harika!'}
-                        </p>
-                      </div>
-                    </div>
-
-                    {totalMistakes > 0 && (
-                      <button
-                        onClick={() => setView(ViewState.MISTAKES)}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 transition-colors shrink-0"
-                      >
-                        İncele
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* 3. Aylık Aktivite & Çalışma Takvimi */}
-                <div id="activity-calendar-section" className="scroll-mt-4">
-                  <ActivityCalendar
-                    userId={session?.user?.id}
-                    streakDays={streakDays}
-                    totalMastery={totalMastery}
-                    onStartQuiz={() => {
-                      if (groups.length > 0) handleStartQuiz(groups[0]);
-                      else handleBottomBarAddDeck();
-                    }}
-                  />
-                </div>
-
-                {/* Recent / Quick Decks List */}
-                <div>
-                  <div className="flex items-center justify-between mb-3 px-1">
-                    <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                      Kelime Gruplarınız
-                    </h2>
-                    <button
-                      onClick={() => setView(ViewState.DECKS)}
-                      className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors"
-                    >
-                      Tümünü Gör ({groups.length})
-                    </button>
-                  </div>
-
-                  {groups.length === 0 ? (
-                    <div className="p-8 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50">
-                      <p className="text-xs text-slate-500 mb-3">Henüz bir kelime grubu oluşturmadınız.</p>
-                      <button
-                        onClick={handleBottomBarAddDeck}
-                        className="px-3.5 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition-colors"
-                      >
-                        İlk Grubunu Ekle
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {groups.slice(0, 3).map((group) => (
-                        <div
-                          key={group.id}
-                          onClick={() => handleSelectGroup(group)}
-                          className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-3 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer transition-all group"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center text-xs font-bold shrink-0">
-                              {group.level || 'Mix'}
-                            </div>
-                            <div className="min-w-0">
-                              <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                                {group.name}
-                              </h3>
-                              <span className="text-[11px] text-slate-400">
-                                {group.words.length} kelime
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              onClick={() => handleStartFlashcard(group)}
-                              disabled={group.words.length < 1}
-                              className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center active:scale-95"
-                              title="Pratik Yap"
-                            >
-                              Pratik
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleStartQuiz(group)}
-                              disabled={group.words.length < 1}
-                              className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
-                              title="Quiz Başlat"
-                            >
-                              <Play size={12} className="fill-current" />
-                              <span>Quiz</span>
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Special Practice Hubs */}
-                <div className="space-y-3 pt-2">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-                        Özel Çalışma Alanları
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Statik, hızlı ve çevrim dışı kelime setleri
-                      </p>
-                    </div>
-                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                      10 Modül
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {/* Irregular Verbs Hub Card */}
-                    <div
-                      onClick={() => setView(ViewState.IRREGULAR_VERBS)}
-                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-blue-400 dark:hover:border-blue-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setView(ViewState.IRREGULAR_VERBS);
-                        }
-                      }}
-                      aria-label="Irregular Verbs (Düzensiz Fiiller) çalışmasına git"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 border border-blue-200/60 dark:border-blue-800/60 group-hover:scale-105 transition-transform">
-                          <Sparkles size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                              Irregular Verbs
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 text-[10px] font-bold border border-blue-200/50 dark:border-blue-900/40">
-                              90+
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            V1, V2 ve V3 halleri
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-blue-600 group-hover:text-white text-[11px] font-semibold transition-all">
-                        <span>Çalış</span>
-                        <ChevronRight size={13} />
-                      </div>
-                    </div>
-
-                    {/* Phrasal Verbs Hub Card */}
-                    <div
-                      onClick={() => setView(ViewState.PHRASAL_VERBS)}
-                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setView(ViewState.PHRASAL_VERBS);
-                        }
-                      }}
-                      aria-label="Phrasal Verbs (Deyimsel Fiiller) çalışmasına git"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-200/60 dark:border-emerald-800/60 group-hover:scale-105 transition-transform">
-                          <BookOpen size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                              Phrasal Verbs
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold border border-emerald-200/50 dark:border-emerald-900/40">
-                              70+
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            Örnek cümleli kalıplar
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-emerald-600 group-hover:text-white text-[11px] font-semibold transition-all">
-                        <span>Çalış</span>
-                        <ChevronRight size={13} />
-                      </div>
-                    </div>
-
-                    {/* A1 Başlangıç Hub Card */}
-                    <div
-                      onClick={() => setView(ViewState.A1_WORDS)}
-                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-sky-400 dark:hover:border-sky-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setView(ViewState.A1_WORDS);
-                        }
-                      }}
-                      aria-label="A1 başlangıç seviyesi kelimeler çalışmasına git"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 border border-sky-200/60 dark:border-sky-800/60 group-hover:scale-105 transition-transform">
-                          <BookOpen size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
-                              A1 Başlangıç
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-full bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-400 text-[10px] font-bold border border-sky-200/50 dark:border-sky-900/40">
-                              80
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            Aile, yiyecek, günlük fiiller
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-sky-600 group-hover:text-white text-[11px] font-semibold transition-all">
-                        <span>Çalış</span>
-                        <ChevronRight size={13} />
-                      </div>
-                    </div>
-
-                    {/* A2 Temel Hub Card */}
-                    <div
-                      onClick={() => setView(ViewState.A2_WORDS)}
-                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-violet-400 dark:hover:border-violet-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setView(ViewState.A2_WORDS);
-                        }
-                      }}
-                      aria-label="A2 temel seviye kelimeler çalışmasına git"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0 border border-violet-200/60 dark:border-violet-800/60 group-hover:scale-105 transition-transform">
-                          <GraduationCap size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
-                              A2 Temel
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-full bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-400 text-[10px] font-bold border border-violet-200/50 dark:border-violet-900/40">
-                              80
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            Seyahat, sağlık, alışveriş, iş
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-violet-600 group-hover:text-white text-[11px] font-semibold transition-all">
-                        <span>Çalış</span>
-                        <ChevronRight size={13} />
-                      </div>
-                    </div>
-
-                    {/* Oxford 3000 Hub Card */}
-                    <div
-                      onClick={() => setView(ViewState.OXFORD_3000)}
-                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setView(ViewState.OXFORD_3000);
-                        }
-                      }}
-                      aria-label="Oxford 3000 temel kelimeler çalışmasına git"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-200/60 dark:border-amber-800/60 group-hover:scale-105 transition-transform">
-                          <Target size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                              Oxford 3000
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 text-[10px] font-bold border border-amber-200/50 dark:border-amber-900/40">
-                              Çekirdek
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            A1-B2 temel kelimeler
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-amber-600 group-hover:text-white text-[11px] font-semibold transition-all">
-                        <span>Çalış</span>
-                        <ChevronRight size={13} />
-                      </div>
-                    </div>
-
-                    {/* YDS Sık Çıkanlar Hub Card */}
-                    <div
-                      onClick={() => setView(ViewState.YDS_WORDS)}
-                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-sky-400 dark:hover:border-sky-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setView(ViewState.YDS_WORDS);
-                        }
-                      }}
-                      aria-label="YDS Sık Çıkanlar akademik kelimeler çalışmasına git"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 border border-sky-200/60 dark:border-sky-800/60 group-hover:scale-105 transition-transform">
-                          <GraduationCap size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
-                              YDS Sık Çıkanlar
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-full bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 text-[10px] font-bold border border-sky-200/50 dark:border-sky-900/40">
-                              Akademik
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            Sınav kelimeleri & eş anlamlar
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-sky-600 group-hover:text-white text-[11px] font-semibold transition-all">
-                        <span>Çalış</span>
-                        <ChevronRight size={13} />
-                      </div>
-                    </div>
-
-                    {/* İş İngilizcesi Hub Card */}
-                    <div
-                      onClick={() => setView(ViewState.BUSINESS_ENGLISH)}
-                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-slate-400 dark:hover:border-slate-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setView(ViewState.BUSINESS_ENGLISH);
-                        }
-                      }}
-                      aria-label="İş İngilizcesi kurumsal terimler çalışmasına git"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700 group-hover:scale-105 transition-transform">
-                          <Briefcase size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                              İş İngilizcesi
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold border border-slate-300 dark:border-slate-700">
-                              Business
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            Toplantı, yönetim & finans
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-slate-800 group-hover:text-white dark:group-hover:bg-slate-200 dark:group-hover:text-slate-900 text-[11px] font-semibold transition-all">
-                        <span>Çalış</span>
-                        <ChevronRight size={13} />
-                      </div>
-                    </div>
-
-                    {/* Seyahat İngilizcesi Hub Card */}
-                    <div
-                      onClick={() => setView(ViewState.TRAVEL_WORDS)}
-                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-teal-400 dark:hover:border-teal-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setView(ViewState.TRAVEL_WORDS);
-                        }
-                      }}
-                      aria-label="Seyahat İngilizcesi havalimanı ve otel kelimeleri çalışmasına git"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0 border border-teal-200/60 dark:border-teal-800/60 group-hover:scale-105 transition-transform">
-                          <Plane size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
-                              Seyahat İngilizcesi
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-full bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 text-[10px] font-bold border border-teal-200/50 dark:border-teal-900/40">
-                              Gezi & Tatil
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            Havalimanı, otel & ulaşım
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-teal-600 group-hover:text-white text-[11px] font-semibold transition-all">
-                        <span>Çalış</span>
-                        <ChevronRight size={13} />
-                      </div>
-                    </div>
-
-                    {/* Günlük Kalıplar Hub Card */}
-                    <div
-                      onClick={() => setView(ViewState.DAILY_WORDS)}
-                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-violet-400 dark:hover:border-violet-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setView(ViewState.DAILY_WORDS);
-                        }
-                      }}
-                      aria-label="Günlük konuşma ve popüler deyimler çalışmasına git"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0 border border-violet-200/60 dark:border-violet-800/60 group-hover:scale-105 transition-transform">
-                          <MessageCircle size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
-                              Günlük Kalıplar
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-full bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 text-[10px] font-bold border border-violet-200/50 dark:border-violet-900/40">
-                              Deyimler
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            Pratik ifadeler & popüler kalıplar
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-violet-600 group-hover:text-white text-[11px] font-semibold transition-all">
-                        <span>Çalış</span>
-                        <ChevronRight size={13} />
-                      </div>
-                    </div>
-
-                    {/* Yazılım & Teknoloji Hub Card */}
-                    <div
-                      onClick={() => setView(ViewState.TECH_WORDS)}
-                      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-cyan-400 dark:hover:border-cyan-500 hover:shadow-md cursor-pointer transition-all active:scale-98 group"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setView(ViewState.TECH_WORDS);
-                        }
-                      }}
-                      aria-label="Yazılım ve teknoloji terimleri çalışmasına git"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0 border border-cyan-200/60 dark:border-cyan-800/60 group-hover:scale-105 transition-transform">
-                          <Cpu size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors">
-                              Yazılım & Teknoloji
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-full bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 text-[10px] font-bold border border-cyan-200/50 dark:border-cyan-900/40">
-                              Tech & IT
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            Geliştirici, bulut & bilişim
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-cyan-600 group-hover:text-white text-[11px] font-semibold transition-all">
-                        <span>Çalış</span>
-                        <ChevronRight size={13} />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            {view === ViewState.CALENDAR && (
+              <MobileCalendar
+                userId={session?.user?.id}
+                streakDays={streakDays}
+                onBack={() => setView(calendarReturnView)}
+                onStartQuiz={() => {
+                  if (groups.length > 0) handleStartQuiz(groups[0]);
+                  else openMyDecks();
+                }}
+              />
             )}
 
             {view === ViewState.EDITOR && activeGroup && (
@@ -1773,13 +1080,13 @@ const App: React.FC = () => {
 
             {view === ViewState.IRREGULAR_VERBS && (
               <IrregularVerbsPractice
-                onExit={() => setView(ViewState.DASHBOARD)}
+                onExit={() => setView(ViewState.DECKS)}
               />
             )}
 
             {view === ViewState.PHRASAL_VERBS && (
               <PhrasalVerbsPractice
-                onExit={() => setView(ViewState.DASHBOARD)}
+                onExit={() => setView(ViewState.DECKS)}
               />
             )}
 
@@ -1790,7 +1097,7 @@ const App: React.FC = () => {
                 badgeText="A1"
                 storageKey="wordingo-learned-a1"
                 words={A1_WORDS}
-                onExit={() => setView(ViewState.DASHBOARD)}
+                onExit={() => setView(ViewState.DECKS)}
                 onRecordStudyTime={handleRecordStudyTime}
               />
             )}
@@ -1802,7 +1109,7 @@ const App: React.FC = () => {
                 badgeText="A2"
                 storageKey="wordingo-learned-a2"
                 words={A2_WORDS}
-                onExit={() => setView(ViewState.DASHBOARD)}
+                onExit={() => setView(ViewState.DECKS)}
                 onRecordStudyTime={handleRecordStudyTime}
               />
             )}
@@ -1814,7 +1121,7 @@ const App: React.FC = () => {
                 badgeText="A1 - B2"
                 storageKey="wordingo-learned-oxford3000"
                 words={OXFORD_WORDS}
-                onExit={() => setView(ViewState.DASHBOARD)}
+                onExit={() => setView(ViewState.DECKS)}
                 onRecordStudyTime={handleRecordStudyTime}
               />
             )}
@@ -1826,7 +1133,7 @@ const App: React.FC = () => {
                 badgeText="YDS & YÖKDİL"
                 storageKey="wordingo-learned-yds"
                 words={YDS_WORDS}
-                onExit={() => setView(ViewState.DASHBOARD)}
+                onExit={() => setView(ViewState.DECKS)}
                 onRecordStudyTime={handleRecordStudyTime}
               />
             )}
@@ -1838,7 +1145,7 @@ const App: React.FC = () => {
                 badgeText="Business"
                 storageKey="wordingo-learned-business"
                 words={BUSINESS_WORDS}
-                onExit={() => setView(ViewState.DASHBOARD)}
+                onExit={() => setView(ViewState.DECKS)}
                 onRecordStudyTime={handleRecordStudyTime}
               />
             )}
@@ -1850,7 +1157,7 @@ const App: React.FC = () => {
                 badgeText="Travel"
                 storageKey="wordingo-learned-travel"
                 words={TRAVEL_WORDS}
-                onExit={() => setView(ViewState.DASHBOARD)}
+                onExit={() => setView(ViewState.DECKS)}
                 onRecordStudyTime={handleRecordStudyTime}
               />
             )}
@@ -1862,7 +1169,7 @@ const App: React.FC = () => {
                 badgeText="Daily Idioms"
                 storageKey="wordingo-learned-daily"
                 words={DAILY_WORDS}
-                onExit={() => setView(ViewState.DASHBOARD)}
+                onExit={() => setView(ViewState.DECKS)}
                 onRecordStudyTime={handleRecordStudyTime}
               />
             )}
@@ -1874,7 +1181,7 @@ const App: React.FC = () => {
                 badgeText="Tech & IT"
                 storageKey="wordingo-learned-tech"
                 words={TECH_WORDS}
-                onExit={() => setView(ViewState.DASHBOARD)}
+                onExit={() => setView(ViewState.DECKS)}
                 onRecordStudyTime={handleRecordStudyTime}
               />
             )}
@@ -1903,118 +1210,16 @@ const App: React.FC = () => {
               />
             )}
 
-            {/* MISTAKES VIEW (Dedicated Mistakes Tab) */}
             {view === ViewState.MISTAKES && (
-              <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-mobile-nav animate-fade-in">
-                {/* Header with Title and Actions */}
-                <div className="mb-6 space-y-3">
-                  <div>
-                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      <XCircle className="text-rose-500 shrink-0" size={22} />
-                      <span>Hatalı Kelimeler Havuzu</span>
-                    </h1>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      Quizlerde yanlış cevapladığınız kelimeler burada toplanır.
-                    </p>
-                  </div>
-
-                  {totalMistakes > 0 && (
-                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                      <button
-                        onClick={handleStartMistakesQuiz}
-                        disabled={totalMistakes < 1}
-                        className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all active:scale-98 min-h-[44px] ${
-                          totalMistakes >= 1
-                            ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                        }`}
-                      >
-                        <Play size={13} className="fill-current" />
-                        <span>Hepsini Tekrarla ({totalMistakes})</span>
-                      </button>
-
-                      <button
-                        onClick={promptClearAllMistakes}
-                        disabled={isClearingMistakes}
-                        className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 border border-rose-200/60 dark:border-rose-900/50 transition-colors active:scale-98 min-h-[44px]"
-                        title="Tüm hatalı kelimeleri listeden sil"
-                        aria-label="Tüm hatalı kelimeleri listeden sil"
-                      >
-                        {isClearingMistakes ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <Trash2 size={13} />
-                        )}
-                        <span>Hataları Sil</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {totalMistakes === 0 ? (
-                  <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-10 text-center shadow-sm">
-                    <div className="w-16 h-16 rounded-3xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-500 flex items-center justify-center mx-auto mb-4">
-                      <CheckCircle2 size={32} />
-                    </div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white mb-1">
-                      Harika! Tekrar bekleyen kelimeniz yok 🎉
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mb-5">
-                      Quizlerde yanlış yaptığınız tüm kelimeleri düzelttiniz veya henüz hata yapmadınız.
-                    </p>
-                    <button
-                      onClick={() => setView(ViewState.DECKS)}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold shadow-md shadow-blue-500/25"
-                    >
-                      <BookOpen size={14} />
-                      Kelime Gruplarına Göz At
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {uniqueMistakes.map((w, index) => (
-                      <div
-                        key={w.id}
-                        className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-sm hover:shadow-md transition-all"
-                      >
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <span className="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-500 text-xs font-bold flex items-center justify-center shrink-0">
-                            {index + 1}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-bold text-slate-900 dark:text-white truncate">{w.en}</span>
-                              <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-500 border border-rose-200/50 dark:border-rose-900/50">
-                                {w.wrong_count} kez yanlış
-                              </span>
-                            </div>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">{w.tr}</p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            onClick={() => promptClearWordMistake(w.id, w.en)}
-                            className="w-10 h-10 min-w-[40px] flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                            title="Bu kelimeyi hatalar havuzundan sil"
-                            aria-label={`${w.en} kelimesini hatalar havuzundan sil`}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                          <button
-                            onClick={() => handleClearWordMistake(w.id)}
-                            className="w-10 h-10 min-w-[40px] flex items-center justify-center rounded-xl text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                            title="Öğrendim olarak işaretle ve listeden kaldır"
-                            aria-label={`${w.en} kelimesini öğrendim olarak işaretle ve listeden kaldır`}
-                          >
-                            <Check size={18} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <MistakesView
+                words={uniqueMistakes}
+                isClearing={isClearingMistakes}
+                onStartQuiz={handleStartMistakesQuiz}
+                onClearAll={promptClearAllMistakes}
+                onDeleteWord={promptClearWordMistake}
+                onLearned={handleClearWordMistake}
+                onOpenDecks={() => setView(ViewState.DECKS)}
+              />
             )}
 
             {/* SETTINGS VIEW (Clean Grouped Native Buttons & Account Header) */}
@@ -2049,7 +1254,7 @@ const App: React.FC = () => {
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Wordingo Pro Öğrenci · Bulut Eşitlemesi Açık
+                        Wordingo Pro Öğrenci
                       </p>
                     </div>
                   </div>
@@ -2076,7 +1281,7 @@ const App: React.FC = () => {
                             Görünüm Teması
                           </span>
                           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {theme === 'dark' ? 'Notion Koyu Mod devrede' : 'Aydınlık Mod devrede'}
+                            {theme === 'dark' ? 'Koyu Mod devrede' : 'Aydınlık Mod devrede'}
                           </span>
                         </div>
                       </div>
@@ -2101,7 +1306,7 @@ const App: React.FC = () => {
                       type="button"
                       onClick={() => setIsGoalModalOpen(true)}
                       className="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors active:scale-[0.99] min-h-[52px]"
-                      aria-label="Günlük kelime hedefini dinamik ayarla"
+                      aria-label="Günlük süre hedefini ayarla"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-500 flex items-center justify-center shrink-0">
@@ -2109,7 +1314,7 @@ const App: React.FC = () => {
                         </div>
                         <div className="min-w-0">
                           <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white block">
-                            Günlük Kelime Hedefi
+                            Günlük Süre Hedefi
                           </span>
                           <span className="text-xs text-slate-500 dark:text-slate-400">
                             Seriyi korumak için günlük çalışma hedefi
@@ -2118,7 +1323,7 @@ const App: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200/50 dark:border-blue-900/50">
-                          {userProfile?.daily_goal_words ?? 20} Kelime
+                          {userProfile?.daily_goal_words ?? 20} dk
                         </span>
                         <ChevronRight size={15} className="text-slate-400" />
                       </div>
@@ -2253,47 +1458,6 @@ const App: React.FC = () => {
                         <ChevronRight size={15} className="text-slate-400" />
                       </div>
                     </button>
-
-                    {/* Bulut Senkronizasyonu Bilgi Kartı (Yalancı Ok Olmadan Temiz Statü) */}
-                    <div className="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left min-h-[52px]">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-500 flex items-center justify-center shrink-0">
-                          <ShieldCheck size={16} />
-                        </div>
-                        <div className="min-w-0">
-                          <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white block">
-                            Supabase Bulut Eşitlemesi
-                          </span>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
-                            Hesap, kelime grubu ve çalışma verileriniz güvende
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/50 dark:border-emerald-900/50 shrink-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        Aktif
-                      </div>
-                    </div>
-
-                    {/* Yapay Zeka & Sürüm Bilgi Kartı */}
-                    <div className="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left min-h-[52px]">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-500 flex items-center justify-center shrink-0">
-                          <Sparkles size={16} />
-                        </div>
-                        <div className="min-w-0">
-                          <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white block">
-                            Yapay Zeka ve Sürüm
-                          </span>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
-                            Google Gemini 2.5 Flash entegrasyonu
-                          </span>
-                        </div>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 shrink-0 font-mono">
-                        v2.4 Pro
-                      </span>
-                    </div>
                   </div>
                 </div>
 
@@ -2335,25 +1499,6 @@ const App: React.FC = () => {
                         {!isStandalone && <ChevronRight size={15} className="text-slate-400" />}
                       </div>
                     </button>
-
-                    <div className="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left min-h-[52px]">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-500 flex items-center justify-center shrink-0">
-                          <CheckCircle2 size={16} />
-                        </div>
-                        <div className="min-w-0">
-                          <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white block">
-                            Çevrimdışı Önbellek (Offline Cache)
-                          </span>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
-                            Service Worker ve arayüz kaynakları önbelleğe alındı
-                          </span>
-                        </div>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 shrink-0">
-                        Aktif ✓
-                      </span>
-                    </div>
                   </div>
                 </div>
 
@@ -2373,7 +1518,7 @@ const App: React.FC = () => {
                             Oturumu Kapat
                           </span>
                           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {userEmail} oturumundan güvenle çıkış yapın
+                            Hesabından çıkış yap
                           </span>
                         </div>
                       </div>
@@ -2417,13 +1562,13 @@ const App: React.FC = () => {
               <span className="text-[10px] tracking-tight">Kelime Grupları</span>
             </button>
 
-            {/* Tab 3 [CENTER]: + Kelime Grubu Ekle (Elevated Floating Action) */}
+            {/* Tab 3 [CENTER]: + Çalışma Menüsü (Elevated Floating Action) */}
             <div className="flex items-center justify-center relative">
               <button
-                onClick={handleBottomBarAddDeck}
+                onClick={() => setIsQuickMenuOpen(true)}
                 className="relative -top-3.5 w-12 h-12 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-md border-[3px] border-white dark:border-slate-900 flex items-center justify-center active:scale-90 transition-all z-10"
-                title="Yeni Kelime Grubu Ekle"
-                aria-label="Yeni Kelime Grubu Ekle"
+                title="Çalışma Menüsü"
+                aria-label="Çalışma Menüsü"
               >
                 <Plus size={23} className="stroke-[2.5]" />
               </button>
@@ -2463,6 +1608,17 @@ const App: React.FC = () => {
             </button>
           </div>
         </nav>
+      )}
+
+      {isQuickMenuOpen && (
+        <QuickMenu
+          onClose={() => setIsQuickMenuOpen(false)}
+          onSelect={(target) => {
+            setIsQuickMenuOpen(false);
+            setView(target);
+            window.scrollTo(0, 0);
+          }}
+        />
       )}
 
       {/* Responsive Confirmation Dialog: Mobile Bottom Sheet / Desktop Centered Dialog */}
@@ -2518,7 +1674,7 @@ const App: React.FC = () => {
               onStartQuiz={() => {
                 setIsCalendarModalOpen(false);
                 if (groups.length > 0) handleStartQuiz(groups[0]);
-                else handleBottomBarAddDeck();
+                else openMyDecks();
               }}
             />
           </div>

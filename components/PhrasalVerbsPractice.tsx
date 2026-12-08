@@ -202,8 +202,8 @@ export const PhrasalVerbsPractice: React.FC<PhrasalVerbsPracticeProps> = ({ onEx
             <button
               onClick={onExit}
               className="flex items-center justify-center w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 shrink-0"
-              title="Dashboard'a Dön"
-              aria-label="Dashboard'a Dön"
+              title="Hazır Setlere Dön"
+              aria-label="Hazır Setlere Dön"
             >
               <ArrowLeft size={18} />
             </button>
