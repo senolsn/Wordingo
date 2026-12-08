@@ -52,9 +52,9 @@ Geleneksel ve statik flashcard uygulamalarından farklı olarak, Gemini AI kulla
 
 ## Evidence on Hand
 
-- Çalışır durumda React 19 + TypeScript + Vite kaynak kodları ([App.tsx](file:///d:/source/Wordingo-React/App.tsx), [components/](file:///d:/source/Wordingo-React/components/)).
+- Çalışır durumda React 19 + TypeScript + Vite kaynak kodları ([App.tsx](App.tsx), [components/](components/)).
 - Supabase veri modeli (`word_groups`, `words` ilişkisel tabloları).
-- Entegre Google GenAI servisi ([services/geminiService.ts](file:///d:/source/Wordingo-React/services/geminiService.ts)).
+- Entegre Google GenAI servisi ([services/geminiService.ts](services/geminiService.ts)).
 
 ## Product Principles
 
