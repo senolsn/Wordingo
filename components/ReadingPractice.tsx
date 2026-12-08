@@ -248,12 +248,13 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
   const pageClass =
     'min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 safe-area-inset-top safe-area-inset-bottom';
 
-  const header = (title: string, onBack: () => void, label: string) => (
+  const header = (title: string, onBack: () => void, label: string, action?: React.ReactNode) => (
     <div className="flex items-center px-4 py-3 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md">
       <button onClick={onBack} aria-label={label} title={label} className="flex items-center justify-center w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
         <ArrowLeft size={18} />
       </button>
-      <span className="font-bold text-sm mx-auto pr-11 truncate max-w-[240px] text-center">{title}</span>
+      <span className="font-bold text-sm mx-auto px-2 truncate max-w-[240px] text-center">{title}</span>
+      <div className="w-11 h-11 shrink-0">{action}</div>
     </div>
   );
 
@@ -356,9 +357,19 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
 
   return (
     <div className={pageClass}>
-      {header(story.title, backToSetup, 'Yeni hikaye seç')}
+      {header(story.title, backToSetup, 'Yeni hikaye seç', (
+        <button
+          onClick={toggleSave}
+          aria-pressed={isSaved}
+          aria-label={isSaved ? 'Kaydedildi' : 'Hikayeyi kaydet'}
+          title={isSaved ? 'Kaydedildi' : 'Hikayeyi kaydet'}
+          className={`sm:hidden w-11 h-11 rounded-2xl flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${isSaved ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}`}
+        >
+          {isSaved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
+        </button>
+      ))}
 
-      <div className="flex-1 px-4 sm:px-6 max-w-2xl mx-auto w-full py-5 pb-40 space-y-5">
+      <div className="flex-1 px-4 sm:px-6 max-w-2xl mx-auto w-full py-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-5">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">{story.level}</span>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">{story.topic}</span>
@@ -366,7 +377,7 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
           <button
             onClick={toggleSave}
             aria-pressed={isSaved}
-            className={`ml-auto min-h-[44px] px-3 rounded-xl text-[11px] font-bold flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${isSaved ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}`}
+            className={`hidden sm:flex ml-auto min-h-[44px] px-3 rounded-xl text-[11px] font-bold items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${isSaved ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}`}
           >
             {isSaved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
             {isSaved ? 'Kaydedildi' : 'Kaydet'}
@@ -478,8 +489,12 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
       </div>
 
       {tab === 'read' && (
-        <div className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 py-3 safe-area-inset-bottom">
+        <div className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
           <div className="max-w-2xl mx-auto space-y-2">
+            <div className="flex items-center justify-center gap-1.5 text-slate-500">
+              <Headphones size={13} className="text-slate-400" />
+              <span className="text-[11px] tabular-nums">{currentSentence + 1}/{sentences.length}</span>
+            </div>
             <div className="flex items-center justify-center gap-2">
               <button onClick={() => jump(-1)} disabled={currentSentence === 0} aria-label="Önceki cümle" className={controlBtn}><SkipBack size={16} /></button>
               <button onClick={togglePlay} aria-label={playing ? 'Duraklat' : 'Dinle'} className="w-14 h-11 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
@@ -487,20 +502,18 @@ const ReadingPractice: React.FC<ReadingPracticeProps> = ({ onExit, onRecordStudy
               </button>
               <button onClick={fullStop} aria-label="Durdur ve başa dön" className={controlBtn}><Square size={15} /></button>
               <button onClick={() => jump(1)} disabled={currentSentence >= sentences.length - 1} aria-label="Sonraki cümle" className={controlBtn}><SkipForward size={16} /></button>
-              <button onClick={() => setShowText((v) => !v)} aria-pressed={!showText} aria-label={showText ? 'Metni gizle' : 'Metni göster'} title={showText ? 'Metni gizle (salt dinleme)' : 'Metni göster'} className={controlBtn}>
-                {showText ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
             </div>
-            <div className="flex items-center justify-center gap-1.5 flex-wrap">
-              <Headphones size={13} className="text-slate-400" />
-              <span className="text-[11px] text-slate-500 tabular-nums mr-1">{currentSentence + 1}/{sentences.length}</span>
+            <div className="max-w-sm mx-auto flex items-center gap-1.5">
               {RATE_LABELS.map((label, i) => (
-                <button key={label} aria-pressed={rateIdx === i} onClick={() => changeRate(i)} className={`min-h-[44px] px-3 rounded-lg text-[11px] font-bold ${rateIdx === i ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>{label}</button>
+                <button key={label} aria-pressed={rateIdx === i} onClick={() => changeRate(i)} className={`flex-1 min-h-[44px] px-1 rounded-lg text-[11px] font-bold ${rateIdx === i ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>{label}</button>
               ))}
               <span className="w-px h-4 bg-slate-300 dark:bg-slate-700 mx-1" />
               {(['en-US', 'en-GB'] as TTSAccent[]).map((a) => (
-                <button key={a} aria-pressed={accent === a} onClick={() => changeAccent(a)} className={`min-h-[44px] px-3 rounded-lg text-[11px] font-bold ${accent === a ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>{a === 'en-US' ? 'US' : 'UK'}</button>
+                <button key={a} aria-pressed={accent === a} onClick={() => changeAccent(a)} className={`flex-1 min-h-[44px] px-1 rounded-lg text-[11px] font-bold ${accent === a ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>{a === 'en-US' ? 'US' : 'UK'}</button>
               ))}
+              <button onClick={() => setShowText((v) => !v)} aria-pressed={!showText} aria-label={showText ? 'Metni gizle' : 'Metni göster'} title={showText ? 'Metni gizle (salt dinleme)' : 'Metni göster'} className={`${controlBtn} shrink-0 !rounded-lg`}>
+                {showText ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
             </div>
           </div>
         </div>
