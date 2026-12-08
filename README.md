@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🌟 Wordingo
+<img src="public/favicon.svg" alt="Wordingo logosu" width="96" height="96">
+
+# Wordingo
 ### AI Destekli Modern Kelime & Dil Öğrenme Platformu (PWA)
 
 Türk öğrencilerin ve dil öğrenicilerinin İngilizce kelime dağarcığını **Google Gemini AI** desteğiyle kişiselleştiren, **CEFR standartlarında (A1-C2)** seviyelendirilmiş ve akıllı çeldiricili interaktif quizlerle hızla geliştiren modern bir **Progressive Web App (PWA)**.
